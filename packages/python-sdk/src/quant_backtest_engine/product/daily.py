@@ -1,6 +1,7 @@
 """Standard-library daily-input.v1 transport validation; no core import."""
 
 import math
+import re
 from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
@@ -93,8 +94,11 @@ def validate_daily_input(manifest):
     _shape(
         manifest.settings,
         ("mode", "config", "layout", "decision_clocks", "decision_timing", "fee_model"),
+        ("account_ref",),
     )
     settings = manifest.settings
+    if "account_ref" in settings:
+        _normalized(settings["account_ref"], "account_ref")
     if settings["mode"] not in ("ideal", "capacity", "adjusted", "sequenced"):
         raise ValueError("unsupported daily mode")
     config = settings["config"]
@@ -247,8 +251,42 @@ def validate_daily_input(manifest):
             if row[key] is not None and type(row[key]) is not bool:
                 raise ValueError(f"{key} must be boolean or null")
     tapes = dict(manifest.tapes)
-    if set(tapes) != {"corporate_actions"}:
-        raise ValueError("daily requires explicit corporate_actions tape only")
+    if "corporate_actions" not in tapes or set(tapes) - {"corporate_actions", "stock_allocations"}:
+        raise ValueError("daily requires corporate_actions and optional stock_allocations tape")
+    allocations = tapes.get("stock_allocations", ())
+    if isinstance(allocations, ArtifactRef) or allocations:
+        if "account_ref" not in settings:
+            raise ValueError("stock allocations require request account_ref")
+        if settings["mode"] not in ("adjusted", "sequenced") or manifest.share_basis != "raw":
+            raise ValueError("stock allocations require adjusted/sequenced raw daily replay")
+    if not isinstance(allocations, ArtifactRef):
+        seen = set()
+        for row in allocations:
+            _shape(row, ("event_id", "symbol", "account_ref", "record_shares", "allocated_shares",
+                         "available_date", "effective_date", "source_ref", "source_sha256"))
+            for key in ("event_id", "symbol", "account_ref", "source_ref"):
+                _normalized(row[key], key)
+            if row["account_ref"] != settings.get("account_ref"):
+                raise ValueError("allocation account_ref differs from request")
+            if row["event_id"] in seen:
+                raise ValueError("duplicate stock allocation event_id")
+            seen.add(row["event_id"])
+            for key in ("record_shares", "allocated_shares"):
+                value = row[key]
+                if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]*", value):
+                    raise ValueError(f"{key} must be canonical nonnegative integer text")
+                if len(value) > 16 or int(value) > 2**53 - 1:
+                    raise ValueError(f"{key} exceeds exact share range")
+            if int(row["record_shares"]) == 0:
+                raise ValueError("record_shares must be positive")
+            if int(row["record_shares"]) + int(row["allocated_shares"]) > 2**53 - 1:
+                raise ValueError("allocation total exceeds exact share range")
+            if not isinstance(row["source_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"]):
+                raise ValueError("source_sha256 must be lowercase SHA-256")
+            for key in ("available_date", "effective_date"):
+                _day(row[key])
+            if row["available_date"] > row["effective_date"]:
+                raise ValueError("allocation available_date exceeds effective_date")
     actions = tapes["corporate_actions"]
     if policy == "suspended_last_quote" and not isinstance(actions, ArtifactRef) and actions:
         raise ValueError("suspended valuation does not support corporate actions")
@@ -300,3 +338,9 @@ def validate_daily_input(manifest):
                     _number(row[key], key)
         else:
             raise ValueError("unsupported fee model registry key")
+
+
+def _normalized(value, name):
+    _nonempty(value, name)
+    if value != value.strip():
+        raise ValueError(f"{name} must be normalized text")

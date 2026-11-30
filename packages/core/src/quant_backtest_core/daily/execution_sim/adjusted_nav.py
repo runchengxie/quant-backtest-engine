@@ -15,6 +15,7 @@ from quant_backtest_core._minute.corporate_actions import (
 
 from ..dated_fees import DatedTradeFeeModel
 from ..execution import DetailedTradeFeeModel, SlippageModel
+from ..stock_allocations import StockAllocation, bind_stock_allocations
 from ..types import CostBreakdown
 from .attribution import (
     DAILY_ATTRIBUTION_COLUMNS,
@@ -453,6 +454,8 @@ def simulate_execution_adjusted_nav(
     prepared_tables: _ExecutionTables | None = None,
     corporate_actions: Iterable[CorporateAction] | None = None,
     price_basis: str | None = None,
+    stock_allocations: tuple[StockAllocation, ...] = (),
+    account_ref: str | None = None,
 ) -> ExecutionAdjustedNavResult:
     if config.valuation_policy == "suspended_last_quote":
         _validate_valuation_selectors(
@@ -479,6 +482,7 @@ def simulate_execution_adjusted_nav(
     if config.sell_round_lot is not None and price_basis not in (None, "raw"):
         raise ValueError("execution_sim.sell_round_lot requires raw share prices.")
     events = normalize_corporate_actions(corporate_actions, price_basis)
+    allocations = bind_stock_allocations(tuple(stock_allocations), events, account_ref)
     if not config.enabled:
         return _empty_adjusted_nav_result(config, status="disabled")
     if positions is None or positions.empty:
@@ -525,7 +529,7 @@ def simulate_execution_adjusted_nav(
     )
 
     action_ledger = (
-        _CorporateActionLedger(events, tables.trade_dates[plan.start_idx :])
+        _CorporateActionLedger(events, tables.trade_dates[plan.start_idx :], allocations)
         if events is not None
         else None
     )
@@ -553,6 +557,10 @@ def simulate_execution_adjusted_nav(
     action_frame, holdings = None, None
     if action_ledger is not None:
         summary["corporate_actions"] = _action_conventions()
+        if allocations:
+            summary["corporate_actions"]["stock_allocation"] = (
+                "caller_sourced_account_bound_integer_ex_date_award"
+            )
         action_frame, holdings = action_ledger.frames()
     return ExecutionAdjustedNavResult(
         summary=summary,

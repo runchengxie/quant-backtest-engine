@@ -1,6 +1,16 @@
 {
   "schema": "engine-ownership.v1",
   "scope": "Ownership ledger with provider A implementation evidence; release availability and consumer cutover are separate. Future-route commitments remain in force.",
+  "daily_sourced_stock_allocation": {
+    "owner": "quant_backtest_core.daily.execution_sim",
+    "baseline_revision": "c62fa4e890e20e164f376469c4a25e58ccc8aa96",
+    "scope": "Daily-only additive account-bound actual integer award evidence in the existing financial owner; no source authentication, historical actual-award admission, minute semantics or second ledger",
+    "contract": "docs/product/daily-inputs.md#sourced-integer-stock-awards",
+    "contract_zh_CN": "docs/product/daily-inputs.zh-CN.md#有来源的整股分配",
+    "source": "packages/core/src/quant_backtest_core/daily/stock_allocations.py",
+    "synthetic_tests": "packages/core/tests/daily/test_stock_allocations.py",
+    "consumer_transition": "Provider first; actual source admission and consumer adoption require separate evidence. Default ratio calculation remains unchanged."
+  },
   "daily_valuation_evidence": {
     "owner": "quant_backtest_core.daily.execution_sim",
     "baseline_revision": "292a67a",

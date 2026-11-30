@@ -10,6 +10,7 @@ import pandas as pd
 
 from quant_backtest_core._minute.corporate_actions import CorporateAction
 
+from ..stock_allocations import StockAllocation
 from .capacity import _price_at, _valuation_price
 
 if TYPE_CHECKING:
@@ -63,6 +64,7 @@ class _Right:
 class _CorporateActionLedger:
     events: tuple[CorporateAction, ...]
     sessions: list[pd.Timestamp]
+    allocations: dict[str, StockAllocation] = field(default_factory=dict)
     rights: list[_Right] = field(init=False)
     action_rows: list[dict[str, Any]] = field(default_factory=list)
     holding_rows: list[dict[str, Any]] = field(default_factory=list)
@@ -70,6 +72,8 @@ class _CorporateActionLedger:
     def __post_init__(self) -> None:
         calendar = set(self.sessions)
         for event in self.events:
+            if event.event_id in self.allocations and event.record_date not in calendar:
+                raise ValueError("stock allocation requires captured record_date in replay horizon")
             for name in ("record_date", "ex_date", "cash_pay_date", "stock_tradable_date"):
                 value = getattr(event, name)
                 if (
@@ -87,6 +91,28 @@ class _CorporateActionLedger:
         quantity = float(right.record_shares or 0.0)
         gross = quantity * event.cash_per_share
         withheld = gross * event.withholding_rate
+        allocation = self.allocations.get(event.event_id)
+        if allocation is not None and day < allocation.available_date:
+            allocation = None
+        allocation_receipt = {}
+        if self.allocations:
+            allocation_receipt = {
+                "theoretical_stock_shares": quantity * event.stock_per_share,
+                "allocated_stock_shares": allocation.allocated_shares if allocation else None,
+                "allocation_account_ref": allocation.account_ref if allocation else None,
+                "allocation_source_ref": allocation.source_ref if allocation else None,
+                "allocation_source_sha256": allocation.source_sha256 if allocation else None,
+                "allocation_available_date": pd.Timestamp(allocation.available_date).strftime(
+                    "%Y%m%d"
+                )
+                if allocation
+                else None,
+                "allocation_effective_date": pd.Timestamp(allocation.effective_date).strftime(
+                    "%Y%m%d"
+                )
+                if allocation
+                else None,
+            }
         self.action_rows.append(
             {
                 "trade_date": day.strftime("%Y%m%d"),
@@ -114,9 +140,12 @@ class _CorporateActionLedger:
                 "gross_cash": gross,
                 "withheld_cash": withheld,
                 "net_cash": gross - withheld,
-                "stock_shares": quantity * event.stock_per_share,
+                "stock_shares": allocation.allocated_shares
+                if allocation
+                else quantity * event.stock_per_share,
                 "cash_receivable": right.cash,
                 "stock_receivable_shares": right.stock,
+                **allocation_receipt,
             }
         )
 
@@ -130,7 +159,12 @@ class _CorporateActionLedger:
                 right.cash = (
                     right.record_shares * event.cash_per_share * (1 - event.withholding_rate)
                 )
-                right.stock = right.record_shares * event.stock_per_share
+                allocation = self.allocations.get(event.event_id)
+                right.stock = (
+                    float(allocation.allocated_shares)
+                    if allocation
+                    else right.record_shares * event.stock_per_share
+                )
                 self._receipt(right, day, "ex")
             if event.cash_per_share > 0 and event.cash_pay_date == day:
                 ledger.cash += right.cash
@@ -147,6 +181,11 @@ class _CorporateActionLedger:
         for right in self.rights:
             if right.event.record_date == day:
                 right.record_shares = float(ledger.shares.get(right.event.symbol, 0.0))
+                allocation = self.allocations.get(right.event.event_id)
+                if allocation is not None and right.record_shares != allocation.record_shares:
+                    raise ValueError(
+                        "stock allocation record_shares differs from captured record holding"
+                    )
                 self._receipt(right, day, "record")
 
     def stock_by_symbol(self) -> dict[str, float]:
@@ -227,7 +266,23 @@ class _CorporateActionLedger:
 
     def frames(self) -> tuple[pd.DataFrame, pd.DataFrame]:
         return (
-            pd.DataFrame(self.action_rows, columns=ACTION_COLUMNS),
+            pd.DataFrame(
+                self.action_rows,
+                columns=ACTION_COLUMNS
+                + (
+                    [
+                        "theoretical_stock_shares",
+                        "allocated_stock_shares",
+                        "allocation_account_ref",
+                        "allocation_source_ref",
+                        "allocation_source_sha256",
+                        "allocation_available_date",
+                        "allocation_effective_date",
+                    ]
+                    if self.allocations
+                    else []
+                ),
+            ),
             pd.DataFrame(self.holding_rows, columns=HOLDING_COLUMNS),
         )
 

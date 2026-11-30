@@ -141,6 +141,7 @@ class DailyBackend:
         from ..daily.execution import DetailedTradeFeeModel
         from ..daily.execution_sim.config import build_execution_sim_config
         from ..daily.runner import validate_request
+        from ..daily.stock_allocations import StockAllocation
 
         calendar_data = load_artifact(manifest.calendar, context.artifact_root)
         if (
@@ -237,6 +238,19 @@ class DailyBackend:
             decision_timing={
                 d: DailyDecisionTiming(**v) for d, v in settings["decision_timing"].items()
             },
+            account_ref=settings.get("account_ref"),
+            stock_allocations=tuple(
+                StockAllocation(
+                    **cast(
+                        dict[str, Any],
+                        {
+                            k: int(v) if k in {"record_shares", "allocated_shares"} else v
+                            for k, v in row.items()
+                        },
+                    )
+                )
+                for row in wire["tapes"].get("stock_allocations", ())
+            ),
         )
         validate_request(request)
         output_paths(manifest.output_uri, context)

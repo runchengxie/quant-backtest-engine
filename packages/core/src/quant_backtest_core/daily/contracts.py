@@ -21,6 +21,7 @@ from quant_backtest_core._minute.corporate_actions import (
 )
 
 from .execution_sim.config import ExecutionSimConfig, _validate_valuation_selectors
+from .stock_allocations import StockAllocation, bind_stock_allocations
 
 _NS = re.compile(r"-?(0|[1-9][0-9]*)\Z")
 
@@ -177,6 +178,8 @@ class DailyReplayRequest:
     fee_model: object | None = None
     layout: DailyInputLayout = field(kw_only=True)
     decision_timing: Mapping[str, DailyDecisionTiming] = field(kw_only=True)
+    account_ref: str | None = field(default=None, kw_only=True)
+    stock_allocations: tuple[StockAllocation, ...] = field(default=(), kw_only=True)
 
     def __post_init__(self) -> None:
         if self.mode not in ("ideal", "capacity", "adjusted", "sequenced"):
@@ -212,7 +215,12 @@ class DailyReplayRequest:
         object.__setattr__(self, "decision_timing", MappingProxyType(timing))
         actions = tuple(self.corporate_actions)
         object.__setattr__(self, "corporate_actions", actions)
-        self.legacy_corporate_actions()
+        events = self.legacy_corporate_actions()
+        allocations = tuple(self.stock_allocations)
+        object.__setattr__(self, "stock_allocations", allocations)
+        bind_stock_allocations(allocations, events, self.account_ref)
+        if allocations and self.mode not in ("adjusted", "sequenced"):
+            raise ValueError("stock allocations require adjusted or sequenced daily replay")
         self._validate_layout()
 
     def _validate_layout(self) -> None:
