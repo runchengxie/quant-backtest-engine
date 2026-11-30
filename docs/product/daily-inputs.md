@@ -39,6 +39,56 @@ require raw prices and the exact existing `CorporateAction` class and
 normalization. Direct legacy APIs keep their different opt-in behavior:
 raw `()` enables action evidence, while adjusted `()` raises.
 
+## Sourced integer stock awards
+
+`StockAllocation` from `quant_backtest_core.daily.stock_allocations` is a
+daily-only caller assertion. Pass optional keyword-only `stock_allocations=()`
+and `account_ref=None` to `DailyReplayRequest` or
+`simulate_execution_adjusted_nav`. With awards, `account_ref` is required and
+must match every allocation's nonsecret account reference. This binds evidence
+to one simulated account; Engine does not authenticate source documents.
+
+Each record supplies `event_id`, `symbol`, `account_ref`, integer
+`record_shares` and `allocated_shares`, `available_date`, `effective_date`,
+`source_ref` and lowercase 64-hex `source_sha256`. The action must distribute
+stock; event and symbol must match. Exactly one award per event is allowed.
+`record_shares` must be positive and exactly match actual record-date closing
+holdings captured in this replay. Both quantities and their sum are bounded
+by `2**53 - 1`; booleans and fractional inputs are rejected.
+
+The actual award must equal the floor or ceiling of
+`Decimal(record_shares) * Decimal(str(action.stock_per_share))`, using the
+existing action's normalized ratio and fixed sufficient decimal precision.
+No float tolerance widens these bounds. A zero award is valid when the
+theoretical entitlement is below one share. Broader redistribution mechanisms
+are unsupported; Engine never chooses the floor/ceiling itself.
+
+This narrow profile requires `record_date < available_date <= effective_date`
+and `effective_date == ex_date`. Availability declares that the evidence was
+known **before that daily session opens**, not merely sometime during the day.
+Intraday evidence and evidence first available after ex-date are rejected;
+they cannot rewrite earlier holdings or NAV. The record session must lie
+inside the executed replay. Imported record ownership is unsupported.
+
+The existing daily owner recognizes the actual integer receivable at ex-date
+and transfers it once on `stock_tradable_date`; cash, sell-lot and T+1 rules
+remain with that owner. No cash in lieu is inferred. Award-enabled action
+receipts add `theoretical_stock_shares`, `allocated_stock_shares`,
+`allocation_account_ref`, `allocation_source_ref`, `allocation_source_sha256`,
+`allocation_available_date` and `allocation_effective_date`. Before availability,
+actual/source fields are missing; theoretical `stock_shares` remains visible.
+After availability `stock_shares` reports the actual award. Calls without
+awards retain the original ratio calculation and table columns.
+
+In `daily-input.v1`, set optional `settings.account_ref` and optional
+`tapes.stock_allocations` (inline rows or a hash-bound `ArtifactRef`). Quantity
+fields use canonical nonnegative integer decimal **strings**; dates use
+`YYYY-MM-DD`. Artifact contents undergo the same validation after loading.
+Only raw-price `adjusted`/`sequenced` daily replay supports awards. The shared
+`CorporateAction` and all minute contracts are unchanged. Synthetic 101-share,
+0.45-ratio fixtures prove explicit 45/46-share release and later legal odd-lot
+exit; real account-award source admission remains unverified.
+
 ## Clocks and supplied sessions
 
 Every strict `YYYY-MM-DD` rebalance date has explicit information, decision

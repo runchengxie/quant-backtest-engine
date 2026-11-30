@@ -29,6 +29,28 @@ def receipt():
 
 
 class ProductContractsTests(unittest.TestCase):
+    def test_daily_stock_allocation_transport_is_exact_and_account_bound(self):
+        wire = json.loads((FIXTURE.parent / "daily.json").read_text())
+        wire["settings"]["account_ref"] = "synthetic-account"
+        row = dict(event_id="award", symbol="A", account_ref="synthetic-account",
+                   record_shares="101", allocated_shares="45", available_date="2020-01-06",
+                   effective_date="2020-01-06", source_ref="synthetic:award", source_sha256=DIGEST)
+        wire["tapes"]["stock_allocations"] = [row]
+        self.assertEqual(manifest_to_json(parse_manifest(wire)), wire)
+        for field, value in (("record_shares", "0"), ("allocated_shares", "45.0"),
+                             ("allocated_shares", True), ("allocated_shares", "-1"),
+                             ("record_shares", str(2**53)), ("account_ref", "other"),
+                             ("source_sha256", "bad"), ("source_ref", " leading"),
+                             ("available_date", "2020-01-07")):
+            with self.subTest(field=field, value=value):
+                invalid = copy.deepcopy(wire)
+                invalid["tapes"]["stock_allocations"][0][field] = value
+                with self.assertRaises(ValueError):
+                    parse_manifest(invalid)
+        wire["tapes"]["stock_allocations"].append(row)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            parse_manifest(wire)
+
     def test_daily_profile_admission_requires_actual_validated_inputs(self):
         from quant_backtest_engine.product.capabilities import PENDING_INPUT_SCHEMAS, VALIDATED_INPUT_SCHEMAS
         self.assertNotIn("daily-input.v1", PENDING_INPUT_SCHEMAS)

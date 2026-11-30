@@ -34,6 +34,45 @@ Core 0.3.0 已实现独立日频图、daily-input.v1 校验和 python.daily 后�
 旧直接 API 保持原来的显式启用语义：原始价格下 `()` 启用行动证据，
 复权价格下 `()` 仍报错。
 
+## 有来源的整股分配
+
+`quant_backtest_core.daily.stock_allocations.StockAllocation` 是仅用于日级回放的
+调用方声明。`DailyReplayRequest` 和 `simulate_execution_adjusted_nav` 增加可选的
+仅限关键字参数 `stock_allocations=()`、`account_ref=None`。有分配证据时必须提供
+非秘密账户引用 `account_ref`，并与每条证据一致。它将证据绑定到一个模拟账户；
+Engine 不验证原始凭证的真实性。
+
+每条记录提供 `event_id`、`symbol`、`account_ref`、整数 `record_shares`、
+`allocated_shares`、`available_date`、`effective_date`、`source_ref` 及小写
+64 位十六进制摘要 `source_sha256`。事件和证券须匹配送股公司行动，每个事件只允许
+一条分配证据。登记股数必须为正，并与本次回放实际捕获的登记日收盘持股精确一致。
+两种股数及其合计不得超过 `2**53 - 1`；拒绝布尔值及非整数。
+
+实际分配必须等于 `Decimal(record_shares) * Decimal(str(action.stock_per_share))`
+的下取整或上取整。比例使用现有行动归一化后的值，并以固定且充足的十进制精度计算；
+不使用浮点容差扩大边界。理论权益不足一股时可明确分配零股。暂不支持更广的再分配
+机制；Engine 不替调用方选择舍入结果。
+
+最小合约要求 `record_date < available_date <= effective_date`，且
+`effective_date == ex_date`。可用日期声明证据在该日级交易时段**开盘前**已经可知，
+不能仅表示日内某时可知。拒绝日内证据和除权日之后才可用的证据，不回写之前的持仓或
+净值。登记日必须处于实际执行的回放区间内，暂不支持导入历史登记持股。
+
+现有日级财务所有者在除权日确认实际整数应收股数，在 `stock_tradable_date` 单次
+转为持股。现金、卖出单位和 T+1 仍由原所有者处理，不推断现金补差。启用分配时，
+公司行动收据增加 `theoretical_stock_shares`、`allocated_stock_shares`、
+`allocation_account_ref`、`allocation_source_ref`、`allocation_source_sha256`、
+`allocation_available_date`、`allocation_effective_date`。可用日期之前实际分配和
+来源字段为空，`stock_shares` 仍展示理论值；可用后该字段展示实际分配。
+不传分配时保持原比例算法和表列不变。
+
+`daily-input.v1` 可选 `settings.account_ref` 和 `tapes.stock_allocations`，后者接受
+内嵌记录或哈希绑定的 `ArtifactRef`。股数字段采用规范的非负整数十进制**字符串**，
+日期采用 `YYYY-MM-DD`；加载外部工件后执行同样的校验。仅支持原始价格的
+`adjusted`/`sequenced` 日级回放。共享 `CorporateAction` 和分钟级合约不变。
+合成验收覆盖登记 101 股、比例 0.45、明确分配 45/46 股、到账及后续合法零股清仓；
+尚未验证真实账户分配凭证接入。
+
 ## 时钟与调用方提供的交易日
 
 每个严格的 `YYYY-MM-DD` 调仓日期必须有信息、决策和准入时钟。

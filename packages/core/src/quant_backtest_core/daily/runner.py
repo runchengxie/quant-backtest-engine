@@ -185,6 +185,8 @@ def run_daily(request: DailyReplayRequest) -> ExecutionAdjustedNavResult | Execu
             trade_fee_model=request.fee_model,
             corporate_actions=request.legacy_corporate_actions(),
             price_basis=request.price_basis,
+            stock_allocations=request.stock_allocations,
+            account_ref=request.account_ref,
         )
     if result.summary.get("status") != "ok":
         raise ValueError(f"daily execution failed: {result.summary.get('status')}")
