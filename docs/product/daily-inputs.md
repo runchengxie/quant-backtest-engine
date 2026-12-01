@@ -39,6 +39,48 @@ require raw prices and the exact existing `CorporateAction` class and
 normalization. Direct legacy APIs keep their different opt-in behavior:
 raw `()` enables action evidence, while adjusted `()` raises.
 
+## Local prior-session decision policy
+
+The opt-in native Python call `run_daily(request, decision_policy=policy,
+decision_universe=("A", "B"))` selects targets from actual owner state.
+`policy(observation)` returns a symbol-to-weight mapping. Both keyword arguments
+must be supplied together. This is supported only in `adjusted` mode; it is not
+accepted by JSON manifests, the CLI, remote workers or checkpoint restoration.
+Callable identity, strategy inputs and reproduction provenance remain the caller's
+responsibility. A local callback is trusted code, not a security sandbox.
+
+The request's nonempty static `positions` rows declare the entire immutable
+rebalance/entry schedule; their weights are ignored on this opt-in path. A single
+zero-weight placeholder row per decision is sufficient. Existing request admission
+still applies. Every rebalance date must be the calendar session immediately before
+its entry date. Its decision clock must be at or after 15:00 and before midnight
+in Asia/Shanghai, and strictly before entry. The calendar must include those
+rebalance sessions. Pricing still covers every execution session. The explicit
+universe is fixed for the run and must name supplied pricing symbols; dated fees
+must cover its markets and supplied execution dates before the callback runs.
+
+Immediately before entry-day processing, the same financial ledger supplies an
+immutable `DailyDecisionObservation` (from `daily.decision_policy`): declared
+rebalance date, entry date and decision timestamp; last completed session date;
+actual cash; positive held shares; and immutable pending-order residuals.
+The first observation represents cash-only initialization with
+`completed_session=None`. Later observations must end on the declared rebalance
+session. No entry-day corporate action, price refresh, execution or quote is
+observed. Prices, marks, NAV and future market-rule values are not supplied.
+`sellable_shares` and `receivables` are explicitly `None` (unknown), rather than
+invented from the previous day's T+1 limits or incompletely exposed rights.
+A held-share balance is not proof that it can be sold.
+
+Weights must be finite and nonnegative, total at most one, with keys inside the
+explicit universe; an empty mapping requests cash. Invalid targets fail before
+that entry day's processing. The original ledger continues order generation,
+cancellation, fills, costs and accounting; no holdings are reconstructed from
+plans or fills. Unfilled buys do not become held shares, while unfilled sells
+remain actual holdings. The callback runs once per declared entry and cannot add
+sessions. Static calls retain their previous behavior. This interface adds no
+restoration, external cash flows, complete receivables feedback, execution-time
+strategy callback or original-strategy equivalence claim.
+
 ## Sourced integer stock awards
 
 `StockAllocation` from `quant_backtest_core.daily.stock_allocations` is a
