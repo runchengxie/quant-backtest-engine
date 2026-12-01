@@ -7,6 +7,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+import numpy as np
 import pandas as pd
 
 from .contracts import DailyReplayRequest
@@ -41,6 +42,9 @@ class DailyDecisionObservation:
         object.__setattr__(self, "pending_orders", tuple(self.pending_orders))
 
 
+DAILY_DECISION_PROFILE = "local-asia-shanghai-regular-prior-close.v1"
+
+
 DailyDecisionPolicy = Callable[[DailyDecisionObservation], Mapping[str, float]]
 _DailyOwnerPolicy = Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]]
 
@@ -53,6 +57,8 @@ def _bind_daily_policy(
     """Admit prior-session close decisions before any owner execution begins."""
     if request.mode != "adjusted":
         raise ValueError("local daily policy requires adjusted mode")
+    if request.calendar.timezone != "Asia/Shanghai":
+        raise ValueError("daily policy v1 requires Asia/Shanghai regular sessions")
     if not callable(policy):
         raise ValueError("daily policy must be callable")
     if (
@@ -114,7 +120,7 @@ def _bind_daily_policy(
             raise ValueError("daily policy must return a weight mapping")
         weights = {}
         for symbol, weight in proposed.items():
-            if symbol not in allowed or isinstance(weight, bool):
+            if symbol not in allowed or isinstance(weight, (bool, np.bool_)):
                 raise ValueError("daily policy target outside universe or invalid weight")
             try:
                 value = float(weight)

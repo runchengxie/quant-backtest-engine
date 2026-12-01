@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .contracts import DailyReplayRequest, DailySummaryEvidence, strict_date
-from .decision_policy import DailyDecisionPolicy, _bind_daily_policy
+from .decision_policy import DAILY_DECISION_PROFILE, DailyDecisionPolicy, _bind_daily_policy
 from .execution import DetailedTradeFeeModel
 from .execution_sim import (
     ExecutionAdjustedNavResult,
@@ -241,7 +241,7 @@ def run_daily(
     }
     if owner_policy is not None:
         summary["decision_policy"] = {
-            "profile": "local-prior-session-close.v1",
+            "profile": DAILY_DECISION_PROFILE,
             "universe": list(decision_universe or ()),
             "holdings_source": "native-ledger-positive-shares",
             "sellable_shares": "unknown",

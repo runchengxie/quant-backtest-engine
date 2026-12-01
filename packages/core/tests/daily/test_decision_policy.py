@@ -214,3 +214,47 @@ def test_suspended_residual_remains_actual_holding_after_exit_target():
     assert dict(seen[2].shares) == {"A": 100.0}
     assert result.daily.iloc[-1].invested_value == 0
     assert any(o.side == "sell" and o.symbol == "A" for o in seen[2].pending_orders)
+
+
+def test_policy_profile_rejects_non_shanghai_calendar_at_binding():
+    from quant_backtest_core.daily.decision_policy import _bind_daily_policy
+
+    r = request()
+    r = replace(r, calendar=ExecutionCalendar.from_dates("Asia/Tokyo", DAYS))
+    with pytest.raises(ValueError, match="Asia/Shanghai"):
+        _bind_daily_policy(r, lambda o: {}, ("A", "B"))
+
+
+def test_native_policy_can_buy_and_sell_universe_symbol_absent_from_static_schedule():
+    r = request()
+    assert set(r.positions.symbol) == {"A"}
+    quotes = r.pricing.assign(buy=True, sell=True)
+    seen = []
+
+    def policy(observation):
+        seen.append(observation)
+        return {"B": 1.0} if len(seen) == 1 else {}
+
+    result = run_daily(
+        replace(r, pricing=quotes), decision_policy=policy, decision_universe=("A", "B")
+    )
+    assert dict(seen[1].shares) == {"B": 100.0}
+    assert dict(seen[2].shares) == {}
+    assert result.fills.symbol.tolist() == ["B", "B"]
+    assert result.fills.side.tolist() == ["buy", "sell"]
+    assert result.fills.filled_notional.tolist() == [1000.0, 1000.0]
+    assert result.summary["decision_policy"]["profile"] == (
+        "local-asia-shanghai-regular-prior-close.v1"
+    )
+
+
+@pytest.mark.parametrize("weight", [True, False])
+def test_numpy_boolean_policy_weights_rejected(weight):
+    import numpy as np
+
+    with pytest.raises(ValueError, match="invalid weight"):
+        run_daily(
+            request(),
+            decision_policy=lambda o: {"A": np.bool_(weight)},
+            decision_universe=("A", "B"),
+        )
