@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import numpy as np
@@ -352,6 +352,7 @@ def _run_adjusted_nav_ledger(
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
     corporate_actions: _CorporateActionLedger | None = None,
+    _owner_policy: Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]] | None = None,
     valuation_rows: list[dict[str, Any]] | None = None,
     symbol_attribution_rows: list[dict[str, Any]] | None = None,
     daily_attribution_rows: list[dict[str, Any]] | None = None,
@@ -361,6 +362,11 @@ def _run_adjusted_nav_ledger(
     opening_values: dict[str, float] = {}
     opening_complete = True
     for trade_idx in range(plan.start_idx, len(plan.tables.trade_dates)):
+        trade_date = plan.tables.trade_dates[trade_idx]
+        if _owner_policy is not None and trade_date in plan.targets_by_entry:
+            rebalance_date, _ = plan.targets_by_entry[trade_date]
+            weights = _owner_policy(ledger, trade_date)
+            plan.targets_by_entry[trade_date] = (rebalance_date, weights)
         opening_equity = ledger.previous_nav
         first_fill = len(ledger.fill_rows)
         _process_adjusted_nav_trade_day(
@@ -456,6 +462,7 @@ def simulate_execution_adjusted_nav(
     price_basis: str | None = None,
     stock_allocations: tuple[StockAllocation, ...] = (),
     account_ref: str | None = None,
+    _owner_policy: Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]] | None = None,
 ) -> ExecutionAdjustedNavResult:
     if config.valuation_policy == "suspended_last_quote":
         _validate_valuation_selectors(
@@ -541,6 +548,7 @@ def simulate_execution_adjusted_nav(
         config=config,
         trade_fee_model=trade_fee_model,
         corporate_actions=action_ledger,
+        _owner_policy=_owner_policy,
         valuation_rows=valuation_rows,
         symbol_attribution_rows=symbol_attribution_rows,
         daily_attribution_rows=daily_attribution_rows,

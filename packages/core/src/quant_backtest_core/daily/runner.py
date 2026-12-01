@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 
 from .contracts import DailyReplayRequest, DailySummaryEvidence, strict_date
+from .decision_policy import DAILY_DECISION_PROFILE, DailyDecisionPolicy, _bind_daily_policy
 from .execution import DetailedTradeFeeModel
 from .execution_sim import (
     ExecutionAdjustedNavResult,
@@ -152,8 +153,22 @@ def validate_request(request: DailyReplayRequest) -> None:
             raise ValueError("ideal path cannot enforce trading controls or market rules")
 
 
-def run_daily(request: DailyReplayRequest) -> ExecutionAdjustedNavResult | ExecutionSimResult:
+def run_daily(
+    request: DailyReplayRequest,
+    *,
+    decision_policy: DailyDecisionPolicy | None = None,
+    decision_universe: tuple[str, ...] | None = None,
+) -> ExecutionAdjustedNavResult | ExecutionSimResult:
+    if decision_policy is not None and request.mode != "adjusted":
+        raise ValueError("local daily policy requires adjusted mode")
     validate_request(request)
+    if (decision_policy is None) != (decision_universe is None):
+        raise ValueError("daily policy and explicit universe must be supplied together")
+    owner_policy = (
+        _bind_daily_policy(request, decision_policy, decision_universe)
+        if decision_policy is not None and decision_universe is not None
+        else None
+    )
     layout, config = request.layout, request.config
     kwargs: dict[str, Any] = dict(
         price_col=layout.price_col,
@@ -187,6 +202,7 @@ def run_daily(request: DailyReplayRequest) -> ExecutionAdjustedNavResult | Execu
             price_basis=request.price_basis,
             stock_allocations=request.stock_allocations,
             account_ref=request.account_ref,
+            **({"_owner_policy": owner_policy} if owner_policy is not None else {}),
         )
     if result.summary.get("status") != "ok":
         raise ValueError(f"daily execution failed: {result.summary.get('status')}")
@@ -223,5 +239,14 @@ def run_daily(request: DailyReplayRequest) -> ExecutionAdjustedNavResult | Execu
             else 0
         ),
     }
+    if owner_policy is not None:
+        summary["decision_policy"] = {
+            "profile": DAILY_DECISION_PROFILE,
+            "universe": list(decision_universe or ()),
+            "holdings_source": "native-ledger-positive-shares",
+            "sellable_shares": "unknown",
+            "receivables": "unknown",
+            "serialized_callable": "unsupported",
+        }
     summary["audit_time_semantics"] = "legacy date labels; not observed intraday clocks"
     return replace(result, summary=summary)
