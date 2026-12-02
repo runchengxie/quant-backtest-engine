@@ -391,3 +391,12 @@ def test_award_account_parity_and_consecutive_rebalance_order_keys():
     assert result.sell_attempts.order_key.nunique() == 3
     assert result.sell_attempts.attempt_key.nunique() == len(result.sell_attempts)
     assert result.sell_attempts.query("symbol == 'AAA'").order_key.nunique() == 2
+
+
+def test_diagnostic_annotations_resolve_in_the_installed_daily_graph():
+    from typing import get_type_hints
+
+    from quant_backtest_core.daily.execution_sim.models import _AdjustedNavLedger
+
+    assert get_type_hints(_AdjustedNavLedger)["sell_attempts"] is not None
+    assert get_type_hints(SellAttemptRecorder.begin)["order"] is not None

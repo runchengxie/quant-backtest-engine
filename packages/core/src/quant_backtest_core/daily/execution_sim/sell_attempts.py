@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
-if TYPE_CHECKING:
-    from .models import _NavOrder
+from .models import _NavOrder
 
 SCHEMA_VERSION = "daily.raw-sell-attempt.v1"
 _TEXT = (

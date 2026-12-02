@@ -29,6 +29,7 @@ from .models import (
     _MarketRules,
     _NavOrder,
     _OrderSink,
+    _SellAttemptSink,
 )
 from .orders_nav_fees import (
     _accrue_nav_fee_quote,
@@ -50,7 +51,6 @@ from .orders_nav_states import (
     _update_nav_order,
     _update_state,
 )
-from .sell_attempts import SellAttemptRecorder
 
 TradeFeeModel = SupportedTradeFeeModel
 
@@ -487,7 +487,7 @@ def _execute_nav_orders_for_day(
     fee_group_notionals: dict[str, float],
     market_rules: _MarketRules | None = None,
     t1_available: dict[str, float] | None = None,
-    sell_attempts: SellAttemptRecorder | None = None,
+    sell_attempts: _SellAttemptSink | None = None,
 ) -> tuple[float, CostBreakdown]:
     traded_notional = 0.0
     transaction_cost = CostBreakdown()
@@ -547,7 +547,7 @@ def _execute_nav_sell_orders_for_day(
     fee_group_notionals: dict[str, float],
     market_rules: _MarketRules | None = None,
     t1_available: dict[str, float] | None = None,
-    sell_attempts: SellAttemptRecorder | None = None,
+    sell_attempts: _SellAttemptSink | None = None,
 ) -> tuple[float, CostBreakdown]:
     traded_notional = 0.0
     transaction_cost = CostBreakdown()
