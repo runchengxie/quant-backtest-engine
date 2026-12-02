@@ -70,7 +70,8 @@
     "lab/paths/": "lab/zh-CN/paths/",
     "lab/selection/": "lab/zh-CN/selection/",
     "lab/risk/": "lab/zh-CN/risk/",
-    "product/execution-fidelity/": "product/execution-fidelity.zh-CN/"
+    "product/execution-fidelity/": "product/execution-fidelity.zh-CN/",
+    "product/daily-position-snapshots/": "product/daily-position-snapshots.zh-CN/"
   },
   "anchors": {
     "": {

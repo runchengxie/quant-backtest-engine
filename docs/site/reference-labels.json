@@ -98,5 +98,7 @@
   "python-client.zh-CN/": "Python 客户端",
   "runtime.zh-CN/": "Runtime 接入",
   "development.zh-CN/": "开发与验证",
-  "third-party-notices.zh-CN/": "第三方声明"
+  "third-party-notices.zh-CN/": "第三方声明",
+  "product/daily-position-snapshots/": "Daily position snapshots",
+  "product/daily-position-snapshots.zh-CN/": "日频持仓快照"
 }

@@ -209,11 +209,15 @@ def _refresh_last_prices(
     shares: dict[str, float],
     trade_date: pd.Timestamp,
     price_table: pd.DataFrame,
+    *,
+    quote_sessions: dict[str, pd.Timestamp] | None = None,
 ) -> None:
     for symbol in list(shares):
         price = _price_at(symbol, trade_date, price_table)
         if np.isfinite(price):
             last_prices[symbol] = float(price)
+            if quote_sessions is not None:
+                quote_sessions[symbol] = trade_date
 
 
 def _positions_value(

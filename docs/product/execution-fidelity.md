@@ -210,3 +210,7 @@ The following remain separate acceptance stages:
 Synthetic checks establish implementation properties. Historical reconstruction
 establishes agreement under a declared feed interpretation. Actual-order calibration
 is a later evidence stage. This page does not certify readiness to manage live assets.
+
+Completed native adjusted holdings can be retained separately through the
+[opt-in daily position snapshots](daily-position-snapshots.md). Cached numeric
+marks remain distinct from strict account completeness.

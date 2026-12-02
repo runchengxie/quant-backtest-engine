@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -51,6 +52,7 @@ from .orders import (
     _nav_order_should_abort_buy,
     _target_cash_notional,
 )
+from .position_snapshots import POSITION_SNAPSHOT_COLUMNS, append_position_snapshots
 from .reporting import (
     _empty_adjusted_nav_result,
     _executed_daily_columns,
@@ -340,6 +342,7 @@ def _process_adjusted_nav_trade_day(
     decision: NoRebalance | Rebalance | None = None,
     planning_failure_policy: str = "raise",
     planning_failures: list[dict[str, Any]] | None = None,
+    quote_sessions: dict[str, pd.Timestamp] | None = None,
 ) -> None:
     trade_date = plan.tables.trade_dates[trade_idx]
     actions = ledger.corporate_actions
@@ -359,7 +362,13 @@ def _process_adjusted_nav_trade_day(
             },
         )
         ledger.open_orders = [order for order in ledger.open_orders if order.symbol not in affected]
-    _refresh_last_prices(ledger.last_prices, ledger.shares, trade_date, plan.tables.price_table)
+    _refresh_last_prices(
+        ledger.last_prices,
+        ledger.shares,
+        trade_date,
+        plan.tables.price_table,
+        quote_sessions=quote_sessions,
+    )
     nav_before_orders = ledger.cash + _positions_value(
         ledger.shares,
         trade_date,
@@ -450,7 +459,13 @@ def _process_adjusted_nav_trade_day(
         actions.capture_close(ledger, trade_date)
         actions.snapshot(ledger, trade_date, plan.tables)
     # Include newly acquired positions before a later missing quote needs this mark.
-    _refresh_last_prices(ledger.last_prices, ledger.shares, trade_date, plan.tables.price_table)
+    _refresh_last_prices(
+        ledger.last_prices,
+        ledger.shares,
+        trade_date,
+        plan.tables.price_table,
+        quote_sessions=quote_sessions,
+    )
     _retain_open_adjusted_nav_orders(
         ledger,
         trade_date=trade_date,
@@ -483,9 +498,12 @@ def _run_adjusted_nav_ledger(
     daily_attribution_rows: list[dict[str, Any]] | None = None,
     planning_failure_policy: str = "raise",
     planning_failures: list[dict[str, Any]] | None = None,
+    position_rows: list[dict[str, Any]] | None = None,
+    position_metadata: tuple[str, str | None, str | None, str | None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     ledger = _initial_adjusted_nav_ledger(config)
     ledger.corporate_actions = corporate_actions
+    quote_sessions: dict[str, pd.Timestamp] = {}
     opening_values: dict[str, float] = {}
     opening_complete = True
     for trade_idx in range(plan.start_idx, len(plan.tables.trade_dates)):
@@ -509,6 +527,7 @@ def _run_adjusted_nav_ledger(
             decision=decision,
             planning_failure_policy=planning_failure_policy,
             planning_failures=planning_failures,
+            quote_sessions=quote_sessions if position_rows is not None else None,
         )
         if valuation_rows is not None:
             row = ledger.daily_rows[-1]
@@ -531,6 +550,17 @@ def _run_adjusted_nav_ledger(
                     stock_receivable_value=row.get("stock_receivable_value", 0.0),
                 )
             )
+
+            if position_rows is not None and position_metadata is not None:
+                append_position_snapshots(
+                    position_rows,
+                    ledger=ledger,
+                    tables=plan.tables,
+                    day=trade_date,
+                    coverage=valuation_rows[-1],
+                    quote_sessions=quote_sessions,
+                    metadata=position_metadata,
+                )
 
             if valuation_metadata is not None:
                 field, quantity, basis, currency = valuation_metadata
@@ -615,7 +645,19 @@ def simulate_execution_adjusted_nav(
     | None = None,
     _valuation_metadata: tuple[str, str, str, str] | None = None,
     _planning_failure_policy: str = "raise",
+    retain_daily_positions: bool = False,
 ) -> ExecutionAdjustedNavResult:
+    if type(retain_daily_positions) is not bool:
+        raise ValueError("retain_daily_positions must be bool")
+
+    def empty_result(*args: Any, **kwargs: Any) -> ExecutionAdjustedNavResult:
+        result = _empty_adjusted_nav_result(*args, **kwargs)
+        return (
+            replace(result, position_snapshots=pd.DataFrame(columns=POSITION_SNAPSHOT_COLUMNS))
+            if retain_daily_positions
+            else result
+        )
+
     if config.valuation_policy == "suspended_last_quote":
         _validate_valuation_selectors(
             config,
@@ -643,15 +685,15 @@ def simulate_execution_adjusted_nav(
     events = normalize_corporate_actions(corporate_actions, price_basis)
     allocations = bind_stock_allocations(tuple(stock_allocations), events, account_ref)
     if not config.enabled:
-        return _empty_adjusted_nav_result(config, status="disabled")
+        return empty_result(config, status="disabled")
     if positions is None or positions.empty:
-        return _empty_adjusted_nav_result(config, status="no_positions")
+        return empty_result(config, status="no_positions")
     if pricing_data is None or pricing_data.empty:
-        return _empty_adjusted_nav_result(config, status="no_pricing_data")
+        return empty_result(config, status="no_pricing_data")
 
     work_positions, status, extra = _prepare_long_only_execution_positions(positions)
     if status is not None or work_positions is None:
-        return _empty_adjusted_nav_result(config, status=status, extra=extra)
+        return empty_result(config, status=status, extra=extra)
 
     if prepared_tables is None:
         tables, status, extra = _prepare_execution_tables(
@@ -666,9 +708,7 @@ def simulate_execution_adjusted_nav(
             listing_status_col=listing_status_col,
         )
         if status is not None or tables is None:
-            return _empty_adjusted_nav_result(
-                config, status=status or "no_trade_dates", extra=extra
-            )
+            return empty_result(config, status=status or "no_trade_dates", extra=extra)
     else:
         tables = prepared_tables
 
@@ -679,7 +719,7 @@ def simulate_execution_adjusted_nav(
         slippage_model=slippage_model,
     )
     if status is not None or plan is None:
-        return _empty_adjusted_nav_result(config, status=status or "no_executable_entry_dates")
+        return empty_result(config, status=status or "no_executable_entry_dates")
 
     _validate_continuous_trade_fee_model(
         trade_fee_model,
@@ -696,6 +736,7 @@ def simulate_execution_adjusted_nav(
     symbol_attribution_rows: list[dict[str, Any]] = []
     daily_attribution_rows: list[dict[str, Any]] = []
     planning_failures: list[dict[str, Any]] = []
+    position_rows: list[dict[str, Any]] | None = [] if retain_daily_positions else None
     daily, orders, fills = _run_adjusted_nav_ledger(
         plan=plan,
         config=config,
@@ -708,6 +749,9 @@ def simulate_execution_adjusted_nav(
         daily_attribution_rows=daily_attribution_rows,
         planning_failure_policy=_planning_failure_policy,
         planning_failures=planning_failures,
+        position_rows=position_rows,
+        position_metadata=_valuation_metadata
+        or (price_col, f"{price_basis}_share" if price_basis else None, price_basis, None),
     )
     summary = _summarize_adjusted_nav(
         config,
@@ -739,6 +783,9 @@ def simulate_execution_adjusted_nav(
         fills=fills,
         actions=action_frame,
         holdings=holdings,
+        position_snapshots=pd.DataFrame(position_rows, columns=POSITION_SNAPSHOT_COLUMNS)
+        if position_rows is not None
+        else None,
         valuation_marks=pd.DataFrame(valuation_rows, columns=VALUATION_MARK_COLUMNS),
         symbol_attribution=pd.DataFrame(
             symbol_attribution_rows, columns=SYMBOL_ATTRIBUTION_COLUMNS
