@@ -7,7 +7,12 @@ import numpy as np
 import pandas as pd
 
 from .contracts import DailyReplayRequest, DailySummaryEvidence, strict_date
-from .decision_policy import DAILY_DECISION_PROFILE, DailyDecisionPolicy, _bind_daily_policy
+from .decision_policy import (
+    DAILY_DECISION_INTENTS_PROFILE,
+    DAILY_DECISION_PROFILE,
+    DailyDecisionPolicy,
+    _bind_daily_policy,
+)
 from .execution import DetailedTradeFeeModel
 from .execution_sim import (
     ExecutionAdjustedNavResult,
@@ -161,7 +166,18 @@ def run_daily(
     decision_profile: str = DAILY_DECISION_PROFILE,
     require_completed_valuation: bool = False,
     allow_initial_cash_bootstrap: bool = False,
+    planning_failure_policy: str = "raise",
 ) -> ExecutionAdjustedNavResult | ExecutionSimResult:
+    if planning_failure_policy not in ("raise", "skip_rebalance"):
+        raise ValueError("unknown planning_failure_policy")
+    if planning_failure_policy != "raise" and (
+        request.mode != "adjusted"
+        or decision_policy is None
+        or decision_profile != DAILY_DECISION_INTENTS_PROFILE
+    ):
+        raise ValueError(
+            "planning_failure_policy skip_rebalance requires adjusted native v2 policy"
+        )
     if (
         type(require_completed_valuation) is not bool
         or type(allow_initial_cash_bootstrap) is not bool
@@ -233,6 +249,11 @@ def run_daily(
                         layout.quantity_unit,
                         request.price_basis,
                         layout.currency,
+                    ),
+                    **(
+                        {"_planning_failure_policy": planning_failure_policy}
+                        if planning_failure_policy != "raise"
+                        else {}
                     ),
                 }
                 if owner_policy is not None

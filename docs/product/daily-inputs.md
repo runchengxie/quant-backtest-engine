@@ -426,3 +426,29 @@ target cancellation has occurred. `account_complete=False` explicitly prevents
 this diagnostic snapshot from being treated as a completed result or restore point.
 Native actions are not rolled back. Other validation errors retain their own error
 paths; this exception does not conceal unrelated financial or input failures.
+
+### Opt-in continuation after entry-planning failure
+
+`run_daily(..., planning_failure_policy="skip_rebalance")` is available only for
+adjusted replay with a native v2 policy. The default `"raise"` preserves the
+exception above and all default financial tables. Unknown values and incompatible
+profiles are rejected before account processing; the option does not change the
+request or its fingerprint.
+
+The opt-in consumes only the owner's `incomplete_entry_valuation`,
+`unvalued_protected_stock_right`, and `protected_budget_exceeded` planning guards.
+These occur after entry-day corporate actions and native cancellations, but before
+strategy order cancellation, new targets or target-cash mutation. The new rebalance
+is skipped while the same ledger continues natural pending fills, deadlines,
+T+1, fees, corporate actions and daily marks. Native actions are never rolled back,
+and old orders keep their original identity and deadlines. Unknown planning reasons
+and other errors still raise.
+
+Only opt-in results add `summary["planning_failures"]`, containing `policy`,
+`skipped_rebalance_count`, and `records`. Each record has
+`actual_outcome="skip_rebalance"`, `reason_code`, `entry_date`,
+`strategy_order_actions_changed=False`, and `native_continued=True`. The separate
+decision-policy journal still records the proposed prior-session intent. Neither
+journal certifies complete valuation: missing marks and unknown interval returns
+remain unknown under the original coverage rules. Skipping does not restore an
+account from an exception context, supply a price or claim executable capacity.
