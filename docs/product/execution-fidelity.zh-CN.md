@@ -154,3 +154,5 @@ HftBacktest 使用保守排队与部分成交模型，独立 Python 命令回放
 管理真实资产的生产就绪认证，需要完成上述各项独立验收。
 
 原生 adjusted 账户可通过[显式日频持仓快照](daily-position-snapshots.zh-CN.md)保留完成时点持仓。缓存数值价格与严格账户完整性保持区分。
+
+显式本地 profile 可使用[部分调仓资本](partial-capital.zh-CN.md)，同时保留排除持仓及全账户未知估值。
