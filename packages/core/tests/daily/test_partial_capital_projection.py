@@ -206,3 +206,33 @@ def test_checked_observation_rejects_invalid_decision_clock(decision_ns):
             replace(observation(), decision_ns=decision_ns), price_field="close"
         )
     assert caught.value.reason_code == "invalid_session"
+
+
+@pytest.mark.parametrize(
+    "excluded,protected",
+    [
+        ("AB", "AB"),
+        (b"AB", {"A", "B"}),
+        (["A", "A"], {"A"}),
+        ({"A"}, "AB"),
+        ({"A"}, ["A", "A"]),
+        ({" A"}, {" A"}),
+        (frozenset(), frozenset()),
+        ({"A"}, {"B"}),
+    ],
+)
+def test_partial_intent_constructor_preserves_invalid_symbol_evidence(excluded, protected):
+    from quant_backtest_core.daily.decision_intents import PartialCapitalRebalance
+
+    with pytest.raises(PartialCapitalProjectionError) as caught:
+        PartialCapitalRebalance({}, excluded, protected)
+    assert caught.value.reason_code == "invalid_exclusion"
+
+
+def test_partial_intent_target_protection_overlap_is_invalid_without_changing_old_rebalance():
+    from quant_backtest_core.daily.decision_intents import PartialCapitalRebalance, Rebalance
+
+    with pytest.raises(PartialCapitalProjectionError) as caught:
+        PartialCapitalRebalance({"A": 0.0}, frozenset({"A"}), frozenset({"A"}))
+    assert caught.value.reason_code == "invalid_exclusion"
+    assert Rebalance({}, "AB").no_order_symbols == frozenset({"A", "B"})
