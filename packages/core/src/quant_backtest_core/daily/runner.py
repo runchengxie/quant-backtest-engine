@@ -10,6 +10,7 @@ from .contracts import DailyReplayRequest, DailySummaryEvidence, strict_date
 from .decision_policy import (
     DAILY_DECISION_INTENTS_PROFILE,
     DAILY_DECISION_PROFILE,
+    DAILY_PARTIAL_CAPITAL_PROFILE,
     DailyDecisionPolicy,
     _bind_daily_policy,
 )
@@ -173,12 +174,28 @@ def run_daily(
         raise ValueError("retain_daily_positions must be bool")
     if retain_daily_positions and request.mode != "adjusted":
         raise ValueError("retain_daily_positions requires adjusted mode")
+    if decision_profile == DAILY_PARTIAL_CAPITAL_PROFILE:
+        from .partial_capital import PartialCapitalProjectionError
+
+        if (
+            request.mode != "adjusted"
+            or request.price_basis != "adjusted"
+            or request.config.valuation_policy != "current_mark_only"
+            or request.layout.quantity_unit != "adjusted_share"
+            or request.layout.currency != "CNY"
+            or request.corporate_actions
+            or request.stock_allocations
+        ):
+            raise PartialCapitalProjectionError(
+                "unsupported_basis",
+                "partial profile requires adjusted current-mark CNY owner without corporate actions",
+            )
     if planning_failure_policy not in ("raise", "skip_rebalance"):
         raise ValueError("unknown planning_failure_policy")
     if planning_failure_policy != "raise" and (
         request.mode != "adjusted"
         or decision_policy is None
-        or decision_profile != DAILY_DECISION_INTENTS_PROFILE
+        or decision_profile not in (DAILY_DECISION_INTENTS_PROFILE, DAILY_PARTIAL_CAPITAL_PROFILE)
     ):
         raise ValueError(
             "planning_failure_policy skip_rebalance requires adjusted native v2 policy"
@@ -245,6 +262,11 @@ def run_daily(
             corporate_actions=request.legacy_corporate_actions(),
             price_basis=request.price_basis,
             **({"retain_daily_positions": True} if retain_daily_positions else {}),
+            **(
+                {"_partial_capital_profile": True}
+                if decision_profile == DAILY_PARTIAL_CAPITAL_PROFILE
+                else {}
+            ),
             stock_allocations=request.stock_allocations,
             account_ref=request.account_ref,
             **(

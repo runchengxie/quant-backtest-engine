@@ -13,7 +13,12 @@ import pandas as pd
 
 from .contracts import DailyReplayRequest
 from .dated_fees import DatedTradeFeeModel
-from .decision_intents import DailyCompletedValuation, NoRebalance, Rebalance
+from .decision_intents import (
+    DailyCompletedValuation,
+    NoRebalance,
+    PartialCapitalRebalance,
+    Rebalance,
+)
 from .execution_sim.models import _AdjustedNavLedger
 
 
@@ -52,10 +57,12 @@ DAILY_PARTIAL_CAPITAL_PROFILE = "local-asia-shanghai-regular-prior-close.partial
 
 
 DailyDecisionPolicy = Callable[
-    [DailyDecisionObservation], Mapping[str, float] | NoRebalance | Rebalance
+    [DailyDecisionObservation],
+    Mapping[str, float] | NoRebalance | Rebalance | PartialCapitalRebalance,
 ]
 _DailyOwnerPolicy = Callable[
-    [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+    [_AdjustedNavLedger, pd.Timestamp],
+    dict[str, float] | NoRebalance | Rebalance | PartialCapitalRebalance,
 ]
 
 
@@ -70,9 +77,14 @@ def _bind_daily_policy(
     decision_records: list[dict[str, Any]] | None = None,
 ) -> _DailyOwnerPolicy:
     """Admit prior-session close decisions before any owner execution begins."""
-    if profile not in (DAILY_DECISION_PROFILE, DAILY_DECISION_INTENTS_PROFILE):
+    if profile not in (
+        DAILY_DECISION_PROFILE,
+        DAILY_DECISION_INTENTS_PROFILE,
+        DAILY_PARTIAL_CAPITAL_PROFILE,
+    ):
         raise ValueError("unsupported daily decision profile")
-    v2 = profile == DAILY_DECISION_INTENTS_PROFILE
+    partial_profile = profile == DAILY_PARTIAL_CAPITAL_PROFILE
+    v2 = profile != DAILY_DECISION_PROFILE
     if (require_completed_valuation or allow_initial_cash_bootstrap) and not v2:
         raise ValueError("valuation requirements require explicit v2 profile")
     if allow_initial_cash_bootstrap and not require_completed_valuation:
@@ -118,7 +130,7 @@ def _bind_daily_policy(
 
     def decide(
         ledger: _AdjustedNavLedger, entry: pd.Timestamp
-    ) -> dict[str, float] | NoRebalance | Rebalance:
+    ) -> dict[str, float] | NoRebalance | Rebalance | PartialCapitalRebalance:
         rebalance, decision_ns = schedule[entry]
         completed = (
             pd.Timestamp(ledger.daily_rows[-1]["trade_date"]).date().isoformat()
@@ -162,9 +174,14 @@ def _bind_daily_policy(
                 for o in ledger.open_orders
             ),
             valuation=valuation if v2 else None,
+            corporate_actions_present=(ledger.corporate_actions is not None)
+            if partial_profile
+            else None,
         )
         proposed = policy(observation)
         protected: frozenset[str] = frozenset()
+        partial_intent: PartialCapitalRebalance | None = None
+        decision_capital: float | None = None
         if v2:
             if isinstance(proposed, NoRebalance):
                 if (
@@ -183,7 +200,11 @@ def _bind_daily_policy(
                         }
                     )
                 return proposed
-            if not isinstance(proposed, Rebalance):
+            if isinstance(proposed, PartialCapitalRebalance):
+                if not partial_profile:
+                    raise ValueError("partial capital intent requires its explicit profile")
+                partial_intent = proposed
+            if not isinstance(proposed, (Rebalance, PartialCapitalRebalance)):
                 raise ValueError("daily v2 policy must return an explicit intent")
             protected = proposed.no_order_symbols
             if any(
@@ -193,6 +214,21 @@ def _bind_daily_policy(
                 raise ValueError("no-order symbol outside universe or invalid")
             if protected.intersection(proposed.weights):
                 raise ValueError("weights and no-order symbols overlap")
+            if partial_intent is not None:
+                from .partial_capital import (
+                    partial_capital_state_from_observation,
+                    project_partial_capital,
+                )
+
+                state = partial_capital_state_from_observation(
+                    observation, price_field=request.layout.price_col
+                )
+                projection = project_partial_capital(
+                    state,
+                    excluded_capital_symbols=partial_intent.excluded_capital_symbols,
+                    no_order_symbols=protected,
+                )
+                decision_capital = projection.capital
             proposed = proposed.weights
         if not isinstance(proposed, Mapping):
             raise ValueError("daily policy must return a weight mapping")
@@ -214,9 +250,26 @@ def _bind_daily_policy(
                 {
                     "rebalance_date": rebalance,
                     "entry_date": entry.date().isoformat(),
-                    "action": "rebalance",
+                    "action": "partial_capital_rebalance"
+                    if partial_intent is not None
+                    else "rebalance",
+                    **(
+                        {
+                            "excluded_capital_symbols": sorted(
+                                partial_intent.excluded_capital_symbols
+                            ),
+                            "decision_capital": decision_capital,
+                            "capital_basis": "current_nonexcluded_capital",
+                        }
+                        if partial_intent is not None
+                        else {}
+                    ),
                     "no_order_symbols": sorted(protected),
                 }
+            )
+        if partial_intent is not None:
+            return PartialCapitalRebalance(
+                weights, partial_intent.excluded_capital_symbols, protected
             )
         return Rebalance(weights, protected) if v2 else weights
 

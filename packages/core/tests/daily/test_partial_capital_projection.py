@@ -169,3 +169,40 @@ def test_checked_observation_requires_actual_current_owner_evidence():
         assert caught.value.reason_code == "invalid_mark_evidence"
     with pytest.raises(PartialCapitalProjectionError):
         partial_capital_state_from_observation(obs, price_field="future_open")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"position_value": 999.0},
+        {"position_value": float("nan")},
+        {"stock_right_value": 1.0},
+        {"status": "unknown", "price": None, "source_session": None, "quote_age_sessions": None},
+    ],
+)
+def test_checked_observation_rejects_contradictory_native_value_evidence(changes):
+    obs = observation()
+    marks = dict(obs.valuation.marks)
+    marks["A"] = replace(marks["A"], **changes)
+    with pytest.raises(PartialCapitalProjectionError) as caught:
+        partial_capital_state_from_observation(
+            replace(obs, valuation=replace(obs.valuation, marks=marks)), price_field="close"
+        )
+    assert caught.value.reason_code == "invalid_mark_evidence"
+
+
+def test_checked_observation_rejects_bool_valuation_cash_even_if_equal_to_numeric_cash():
+    obs = observation()
+    obs = replace(obs, cash=1.0, valuation=replace(obs.valuation, cash=True))
+    with pytest.raises(PartialCapitalProjectionError) as caught:
+        partial_capital_state_from_observation(obs, price_field="close")
+    assert caught.value.reason_code == "invalid_state"
+
+
+@pytest.mark.parametrize("decision_ns", ["future", True, "0", "9999999999999999999999999"])
+def test_checked_observation_rejects_invalid_decision_clock(decision_ns):
+    with pytest.raises(PartialCapitalProjectionError) as caught:
+        partial_capital_state_from_observation(
+            replace(observation(), decision_ns=decision_ns), price_field="close"
+        )
+    assert caught.value.reason_code == "invalid_session"

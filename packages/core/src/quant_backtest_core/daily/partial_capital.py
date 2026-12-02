@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import NoReturn
 
 import numpy as np
+import pandas as pd
 
 from .decision_policy import DailyDecisionObservation, DailyPendingOrder
 
@@ -226,6 +227,26 @@ def project_partial_capital(
 def partial_capital_state_from_observation(
     observation: DailyDecisionObservation, *, price_field: str
 ) -> PartialCapitalState:
+    try:
+        session = date.fromisoformat(observation.rebalance_date)
+        entry = date.fromisoformat(observation.entry_date)
+        clock = observation.decision_ns
+        clock_value = int(clock) if isinstance(clock, str) else -1
+        close = pd.Timestamp(f"{session.isoformat()} 15:00", tz="Asia/Shanghai").value
+        end = (pd.Timestamp(session.isoformat(), tz="Asia/Shanghai") + pd.Timedelta(days=1)).value
+        valid_clock = (
+            isinstance(clock, str)
+            and str(clock_value) == clock
+            and close <= clock_value < end
+            and entry > session
+        )
+    except (TypeError, ValueError, OverflowError):
+        valid_clock = False
+    if not valid_clock:
+        _fail(
+            "invalid_session",
+            "capital observation requires a valid same-session post-close decision clock",
+        )
     valuation = observation.valuation
     if (
         valuation is None
@@ -236,7 +257,10 @@ def partial_capital_state_from_observation(
     assert valuation is not None
     if not _name(price_field) or valuation.price_field != price_field:
         _fail("unsupported_basis", "price field does not match the declared owner mark")
-    if valuation.cash != observation.cash or valuation.receivables_complete is not True:
+    if (
+        _number(valuation.cash) != _number(observation.cash)
+        or valuation.receivables_complete is not True
+    ):
         _fail("invalid_state", "cash or receivable evidence does not match the owner")
     held = {s: q for s, q in observation.shares.items() if _number(q) > 0}
     if set(valuation.marks) != set(held):
@@ -259,8 +283,25 @@ def partial_capital_state_from_observation(
                 or mark.price is None
             ):
                 _fail("invalid_mark_evidence", "current mark lacks same-session source evidence")
-            current[symbol] = _number(mark.price)
+            price = _number(mark.price)
+            try:
+                held_value = _number(mark.position_value)
+                right_value = _number(mark.stock_right_value)
+            except PartialCapitalProjectionError:
+                _fail("invalid_mark_evidence", "nonfinite or malformed current value evidence")
+            if (
+                held_value != _number(mark.quantity) * price
+                or right_value != rights[symbol] * price
+            ):
+                _fail(
+                    "invalid_mark_evidence", "current value contradicts native quantity and price"
+                )
+            current[symbol] = price
         elif mark.status == "unknown" and mark.price is None:
+            if mark.position_value is not None or mark.stock_right_value is not None:
+                _fail(
+                    "invalid_mark_evidence", "unknown mark cannot carry a certified position value"
+                )
             current[symbol] = None
         else:
             _fail("invalid_mark_evidence", "unsupported or relabeled mark evidence")

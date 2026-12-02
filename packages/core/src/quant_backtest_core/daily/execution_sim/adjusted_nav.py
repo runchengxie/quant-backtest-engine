@@ -19,9 +19,11 @@ from ..decision_intents import (
     DailyPlanningFailure,
     DailyPlanningRejected,
     NoRebalance,
+    PartialCapitalRebalance,
     Rebalance,
 )
 from ..execution import DetailedTradeFeeModel, SlippageModel
+from ..partial_capital import PartialCapitalProjectionError
 from ..stock_allocations import StockAllocation, bind_stock_allocations
 from ..types import CostBreakdown
 from .attribution import (
@@ -52,6 +54,7 @@ from .orders import (
     _nav_order_should_abort_buy,
     _target_cash_notional,
 )
+from .partial_planning import entry_capital_projection
 from .position_snapshots import POSITION_SNAPSHOT_COLUMNS, append_position_snapshots
 from .reporting import (
     _empty_adjusted_nav_result,
@@ -134,7 +137,9 @@ def _start_adjusted_nav_target_orders(
     trade_idx: int,
     nav_before_orders: float,
     config: ExecutionSimConfig,
-    intent: Rebalance | None = None,
+    intent: Rebalance | PartialCapitalRebalance | None = None,
+    capital_metadata: tuple[str, str, str, str] | None = None,
+    capital_audit: dict[str, Any] | None = None,
 ) -> None:
     protected = intent.no_order_symbols if intent is not None else frozenset()
     rebalance_date, target_weights = plan.targets_by_entry[trade_date]
@@ -142,7 +147,36 @@ def _start_adjusted_nav_target_orders(
         target_weights = dict(intent.weights)
     protected_value = 0.0
     obligations = 0.0
-    if intent is not None and (protected or target_weights):
+    order_capital = nav_before_orders
+    if isinstance(intent, PartialCapitalRebalance):
+        try:
+            projection = entry_capital_projection(
+                ledger, plan.tables, trade_date, config, intent, capital_metadata
+            )
+        except PartialCapitalProjectionError as exc:
+            if capital_audit is not None:
+                capital_audit.update(actual_outcome="rejected", reason_code=exc.reason_code)
+            if exc.reason_code == "missing_current_mark":
+                raise _PlanningBlocked("incomplete_entry_valuation", str(exc)) from exc
+            raise
+        order_capital = projection.capital
+        protected_value = projection.protected_current_value
+        obligations = projection.protected_buy_obligations
+        if capital_audit is not None:
+            capital_audit.update(
+                capital=order_capital,
+                protected_current_value=protected_value,
+                protected_buy_obligations=obligations,
+            )
+        if (
+            protected_value + obligations + sum(target_weights.values()) * order_capital
+            > order_capital + 1e-8
+        ):
+            raise _PlanningBlocked(
+                "protected_budget_exceeded",
+                "protected exposure and pending buy obligations exceed sleeve capital",
+            )
+    elif intent is not None and (protected or target_weights):
         actions = ledger.corporate_actions
         rights = actions.stock_by_symbol() if actions is not None else {}
         coverage = endpoint_marks(
@@ -205,7 +239,7 @@ def _start_adjusted_nav_target_orders(
     )
     retained = [o for o in ledger.open_orders if o.symbol in protected]
     ledger.target_cash_notional = max(
-        _target_cash_notional(target_weights, nav_before_orders) - protected_value - obligations,
+        _target_cash_notional(target_weights, order_capital) - protected_value - obligations,
         0.0,
     )
     if ledger.corporate_actions is not None:
@@ -225,12 +259,15 @@ def _start_adjusted_nav_target_orders(
         target_weights=target_weights,
         shares={s: q for s, q in ledger.shares.items() if s not in protected},
         cash=ledger.cash,
-        nav=nav_before_orders,
+        nav=order_capital,
         trade_idx=trade_idx,
         tables=plan.tables,
         config=config,
         last_prices=ledger.last_prices,
     )
+
+    if capital_audit is not None:
+        capital_audit.update(actual_outcome="planned", reason_code=None)
 
 
 def _retain_open_adjusted_nav_orders(
@@ -339,10 +376,12 @@ def _process_adjusted_nav_trade_day(
     trade_idx: int,
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
-    decision: NoRebalance | Rebalance | None = None,
+    decision: NoRebalance | Rebalance | PartialCapitalRebalance | None = None,
     planning_failure_policy: str = "raise",
     planning_failures: list[dict[str, Any]] | None = None,
     quote_sessions: dict[str, pd.Timestamp] | None = None,
+    capital_metadata: tuple[str, str, str, str] | None = None,
+    capital_rows: list[dict[str, Any]] | None = None,
 ) -> None:
     trade_date = plan.tables.trade_dates[trade_idx]
     actions = ledger.corporate_actions
@@ -377,6 +416,31 @@ def _process_adjusted_nav_trade_day(
     )
     if actions is not None:
         nav_before_orders += sum(actions.values(trade_date, plan.tables))
+    capital_audit = None
+    if isinstance(decision, PartialCapitalRebalance) and capital_rows is not None:
+        full = endpoint_marks(
+            day=trade_date,
+            shares=ledger.shares,
+            cash=ledger.cash,
+            price_table=plan.tables.price_table,
+            config=config,
+            last_prices=ledger.last_prices,
+        )
+        capital_audit = {
+            "entry_date": trade_date.date().isoformat(),
+            "rebalance_date": plan.targets_by_entry[trade_date][0].date().isoformat(),
+            "excluded_quantities": {
+                symbol: float(ledger.shares.get(symbol, 0.0))
+                for symbol in sorted(decision.excluded_capital_symbols)
+            },
+            "capital": None,
+            "protected_current_value": None,
+            "protected_buy_obligations": None,
+            "full_account_complete": full["endpoint_complete"],
+            "actual_outcome": "not_planned",
+            "reason_code": None,
+        }
+        capital_rows.append(capital_audit)
     if trade_date in plan.targets_by_entry and not isinstance(decision, NoRebalance):
         try:
             _start_adjusted_nav_target_orders(
@@ -387,8 +451,19 @@ def _process_adjusted_nav_trade_day(
                 nav_before_orders=nav_before_orders,
                 config=config,
                 intent=decision,
+                capital_metadata=capital_metadata,
+                capital_audit=capital_audit,
             )
         except _PlanningBlocked as exc:
+            if capital_audit is not None:
+                capital_audit.update(
+                    actual_outcome="rejected",
+                    reason_code=(
+                        exc.__cause__.reason_code
+                        if isinstance(exc.__cause__, PartialCapitalProjectionError)
+                        else exc.reason_code
+                    ),
+                )
             if (
                 planning_failure_policy == "skip_rebalance"
                 and planning_failures is not None
@@ -401,6 +476,8 @@ def _process_adjusted_nav_trade_day(
             ):
                 # All these guards precede strategy order mutation. Native
                 # events above stand; natural orders and marks below continue.
+                if capital_audit is not None:
+                    capital_audit["actual_outcome"] = "skip_rebalance"
                 planning_failures.append(
                     {
                         "actual_outcome": "skip_rebalance",
@@ -489,7 +566,8 @@ def _run_adjusted_nav_ledger(
     trade_fee_model: TradeFeeModel | None,
     corporate_actions: _CorporateActionLedger | None = None,
     _owner_policy: Callable[
-        [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+        [_AdjustedNavLedger, pd.Timestamp],
+        dict[str, float] | NoRebalance | Rebalance | PartialCapitalRebalance,
     ]
     | None = None,
     valuation_rows: list[dict[str, Any]] | None = None,
@@ -499,6 +577,7 @@ def _run_adjusted_nav_ledger(
     planning_failure_policy: str = "raise",
     planning_failures: list[dict[str, Any]] | None = None,
     position_rows: list[dict[str, Any]] | None = None,
+    capital_rows: list[dict[str, Any]] | None = None,
     position_metadata: tuple[str, str | None, str | None, str | None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     ledger = _initial_adjusted_nav_ledger(config)
@@ -512,7 +591,9 @@ def _run_adjusted_nav_ledger(
         if _owner_policy is not None and trade_date in plan.targets_by_entry:
             rebalance_date, _ = plan.targets_by_entry[trade_date]
             weights = _owner_policy(ledger, trade_date)
-            if isinstance(weights, (NoRebalance, Rebalance)):
+            if isinstance(weights, PartialCapitalRebalance) and capital_rows is None:
+                raise ValueError("partial capital intent requires its explicit native profile")
+            if isinstance(weights, (NoRebalance, Rebalance, PartialCapitalRebalance)):
                 decision = weights
             else:
                 plan.targets_by_entry[trade_date] = (rebalance_date, weights)
@@ -528,6 +609,8 @@ def _run_adjusted_nav_ledger(
             planning_failure_policy=planning_failure_policy,
             planning_failures=planning_failures,
             quote_sessions=quote_sessions if position_rows is not None else None,
+            capital_metadata=valuation_metadata,
+            capital_rows=capital_rows,
         )
         if valuation_rows is not None:
             row = ledger.daily_rows[-1]
@@ -640,12 +723,14 @@ def simulate_execution_adjusted_nav(
     stock_allocations: tuple[StockAllocation, ...] = (),
     account_ref: str | None = None,
     _owner_policy: Callable[
-        [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+        [_AdjustedNavLedger, pd.Timestamp],
+        dict[str, float] | NoRebalance | Rebalance | PartialCapitalRebalance,
     ]
     | None = None,
     _valuation_metadata: tuple[str, str, str, str] | None = None,
     _planning_failure_policy: str = "raise",
     retain_daily_positions: bool = False,
+    _partial_capital_profile: bool = False,
 ) -> ExecutionAdjustedNavResult:
     if type(retain_daily_positions) is not bool:
         raise ValueError("retain_daily_positions must be bool")
@@ -737,6 +822,7 @@ def simulate_execution_adjusted_nav(
     daily_attribution_rows: list[dict[str, Any]] = []
     planning_failures: list[dict[str, Any]] = []
     position_rows: list[dict[str, Any]] | None = [] if retain_daily_positions else None
+    capital_rows: list[dict[str, Any]] | None = [] if _partial_capital_profile else None
     daily, orders, fills = _run_adjusted_nav_ledger(
         plan=plan,
         config=config,
@@ -750,6 +836,7 @@ def simulate_execution_adjusted_nav(
         planning_failure_policy=_planning_failure_policy,
         planning_failures=planning_failures,
         position_rows=position_rows,
+        capital_rows=capital_rows,
         position_metadata=_valuation_metadata
         or (price_col, f"{price_basis}_share" if price_basis else None, price_basis, None),
     )
@@ -762,6 +849,17 @@ def simulate_execution_adjusted_nav(
         status="ok",
         trade_fee_model=trade_fee_model,
     )
+    if capital_rows is not None:
+        summary["partial_capital"] = {
+            "basis": "current_nonexcluded_capital",
+            "planned_rebalance_count": sum(
+                row["actual_outcome"] == "planned" for row in capital_rows
+            ),
+            "skipped_rebalance_count": sum(
+                row["actual_outcome"] == "skip_rebalance" for row in capital_rows
+            ),
+            "records": capital_rows,
+        }
     action_frame, holdings = None, None
     if _planning_failure_policy != "raise":
         summary["planning_failures"] = {
