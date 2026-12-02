@@ -29,6 +29,8 @@ def simulate_capacity_execution(
     limit_down_col: str | None = None,
     listing_status_col: str | None = None,
 ) -> ExecutionSimResult:
+    if config.record_sell_attempts:
+        raise ValueError("record_sell_attempts requires raw adjusted-mode share replay")
     if config.valuation_policy != "current_mark_only":
         raise ValueError("capacity mode does not support suspended valuation")
     if config.sell_round_lot is not None:

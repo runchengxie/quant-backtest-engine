@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 import pandas as pd
@@ -317,6 +317,12 @@ class _AdjustedNavPlan:
     slippage_model: SlippageModel | None = None
 
 
+class _SellAttemptSink(Protocol):
+    def begin(self, order: _NavOrder, day: pd.Timestamp) -> dict[str, Any]: ...
+
+    def finish(self, row: dict[str, Any], stage: str, reason: str) -> None: ...
+
+
 @dataclass
 class _AdjustedNavLedger:
     cash: float
@@ -335,3 +341,4 @@ class _AdjustedNavLedger:
     t1_available: dict[str, float] | None = None
     corporate_actions: _CorporateActionLedger | None = None
     completed_valuation: DailyCompletedValuation | None = None
+    sell_attempts: _SellAttemptSink | None = None

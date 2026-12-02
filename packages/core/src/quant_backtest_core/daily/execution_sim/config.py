@@ -51,8 +51,11 @@ class ExecutionSimConfig:
     valuation_policy: str = "current_mark_only"
     valuation_suspension_col: str | None = None
     valuation_max_stale_sessions: int | None = None
+    record_sell_attempts: bool = False
 
     def __post_init__(self) -> None:
+        if type(self.record_sell_attempts) is not bool:
+            raise ValueError("record_sell_attempts must be bool")
         if self.valuation_policy not in ("current_mark_only", "suspended_last_quote"):
             raise ValueError("unsupported execution_sim.valuation_policy")
         column = self.valuation_suspension_col
@@ -101,9 +104,12 @@ def build_execution_sim_config(
     if not isinstance(sim_cfg, Mapping):
         raise ValueError("backtest.execution_sim must be a mapping or boolean.")
 
+    record_sell_attempts = sim_cfg.get("record_sell_attempts", False)
+    if type(record_sell_attempts) is not bool:
+        raise ValueError("record_sell_attempts must be bool")
     enabled = bool(sim_cfg.get("enabled", False))
     if not enabled:
-        return ExecutionSimConfig(enabled=False)
+        return ExecutionSimConfig(enabled=False, record_sell_attempts=record_sell_attempts)
 
     portfolio_value = _coerce_positive_float(
         sim_cfg.get("portfolio_value", default_portfolio_value),
@@ -146,6 +152,7 @@ def build_execution_sim_config(
 
     return ExecutionSimConfig(
         enabled=True,
+        record_sell_attempts=record_sell_attempts,
         portfolio_value=portfolio_value,
         participation_rate=participation_rate,
         liquidity_cols=liquidity_cols,
@@ -213,6 +220,7 @@ def required_execution_sim_columns(
 
 def describe_execution_sim_config(config: ExecutionSimConfig) -> dict[str, Any]:
     return {
+        **({"record_sell_attempts": True} if config.record_sell_attempts else {}),
         "valuation_policy": config.valuation_policy,
         "valuation_suspension_col": config.valuation_suspension_col,
         "valuation_max_stale_sessions": config.valuation_max_stale_sessions,

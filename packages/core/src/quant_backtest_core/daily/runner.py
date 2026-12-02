@@ -27,6 +27,10 @@ from .summary import summarize_execution
 
 def validate_request(request: DailyReplayRequest) -> None:
     positions, pricing = request.positions, request.pricing
+    if request.config.record_sell_attempts and (
+        request.mode != "adjusted" or request.price_basis != "raw"
+    ):
+        raise ValueError("record_sell_attempts requires mode=adjusted and price_basis=raw")
     if request.config.valuation_policy == "suspended_last_quote":
         if (
             request.mode not in {"adjusted", "sequenced"}

@@ -356,3 +356,53 @@ adjusted 回放。默认 `"raise"` 保留上述异常及默认财务表。未知
 `strategy_order_actions_changed=False`、`native_continued=True`。独立的策略决策日志仍记录
 前一交易日提出的决策。两类日志都不认证估值完整：缺失行情和未知区间收益继续按原覆盖
 规则保留未知。跳过操作不从异常快照恢复账户、不补价，也不证明实际容量。
+
+## 可选的原始股数卖出尝试诊断
+
+进程内Python原生日频账户可在启用模拟器、`mode="adjusted"`、明确
+`price_basis="raw"`时设置`ExecutionSimConfig(record_sell_attempts=True)`。
+这里adjusted模式指执行调整后的账户回放，不是复权价格。开启此选项时，其他模式、
+复权价格和未明确的价格口径均不支持。序列化`daily-input.v1`配置尚未接入此选项。
+既有市场规则准入限制继续适用。
+
+默认关闭：`result.sell_attempts is None`，summary没有新增诊断元数据。
+开启后返回有固定类型的DataFrame；没有符合条件的卖单访问时返回同类型空表，
+并提供`summary.sell_attempt_diagnostics`。诊断只记录实际计算，不改变请求、
+取整、费用、成交、现金、持仓或估值，也不认证历史原因、连续估值、真实市场冲击
+或账户完整性。
+
+表的schema为`daily.raw-sell-attempt.v1`：
+
+| 字段 | 类型与含义 |
+| --- | --- |
+| `schema_version`、`phase`、`side` | 文本：schema、逻辑阶段`native_sell_attempt`和`sell`；不是实测盘中事件 |
+| `order_key`、`attempt_key`、`trade_date`、`attempt_ordinal`、`symbol` | run内订单键；订单/交易日/序号的尝试键；ISO交易日期；uint32序号；原生证券标识 |
+| `outcome`、`stop_stage`、`reason_code` | `filled`或`not_filled`、实际停止阶段和下述分支原因 |
+| `original_requested_quantity`、`original_requested_notional` | 原生初始请求；原本只有金额请求时，原始股数为空 |
+| `remaining_request_quantity`、`remaining_request_notional` | 尝试修改账户前的原生剩余请求，仅记录已计算值 |
+| `pre_trade_shares`、`pre_trade_sellable_shares` | 到达数量计算阶段时的原生持有股数和受T+1约束的可卖股数 |
+| `capacity_notional`、`capacity_quantity`、`pre_lot_quantity`、`post_lot_quantity` | 既有容量，以及请求/容量/可卖约束后的数量和既有整手处理前后数量 |
+| `observed_execution_price`、`actual_fill_quantity`、`filled_notional` | 原生观察到的价格和实际入账成交；候选数量为正不等于已经成交 |
+| `reservation_status`、`reserved_shares` | 恒为`unsupported`和空值；此路径没有独立预留股数契约 |
+
+数值观察使用原生binary64的float64，单位沿既有原始股数/货币，不引入另一套金额
+或数量账本。非有限值和未计算值为空；实际成交股数/金额只有在已观察到正常未入账
+结果时才记录零。上市、跌停或缺价提前退出时，后续数量字段保持空值。不得将空值
+补零，也不得把持有减可卖解释为预留股数。
+
+原因包括`listing_not_tradable`、`limit_down_gate`、`missing_execution_price`、
+`zero_capacity`、`zero_pre_lot_quantity`、`zero_after_lot_quantization`、
+`below_notional_threshold`、`fee_cash_not_committed`和`filled`。既有容量计算合并了
+门控和流动性条件，因此`zero_capacity`不标明其中哪项导致结果，也不表示券商或
+交易所拒单。部分成交同样是`filled`，剩余持仓不是推测失败原因的依据。
+进入卖出循环前已经完成的订单不算一次尝试。
+
+订单键复用既有原生费用订单键的形成日、入场日、方向、证券和起始交易日索引；
+尝试键再加实际交易日和同订单/交易日内的访问序号。关联必须带外层run身份，
+这些键不代表跨run、账户、版本或输入排序变化后仍稳定的真实订单身份。
+调用方在表外保留run、源码、依赖及冻结输入哈希，不另造engine manifest或账户账本。
+最终订单状态仍是后来的汇总，不能代替同日尝试记录。
+
+异常原样抛出，不保证异常退出时trace持久化；失败run中缺少trace不证明从未尝试。
+本原始股数路径不会因此获得仅复权价格支持的`suspended_last_quote`政策，
+也不会获得通用缓存估值的来源日期或年龄。
