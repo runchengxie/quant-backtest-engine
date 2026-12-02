@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ..dated_fees import DatedFeeQuote, DatedTradeFeeModel, FeeQuoteContext
+from ..decision_intents import DailyCompletedValuation
 from ..execution import DetailedTradeFeeModel, SlippageModel
 from ..types import CostBreakdown
 from .config import ExecutionSimConfig
@@ -333,3 +334,4 @@ class _AdjustedNavLedger:
     # start of each trade day before orders execute.
     t1_available: dict[str, float] | None = None
     corporate_actions: _CorporateActionLedger | None = None
+    completed_valuation: DailyCompletedValuation | None = None

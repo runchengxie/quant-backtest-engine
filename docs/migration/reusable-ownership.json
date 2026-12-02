@@ -12374,5 +12374,15 @@
     "source": "Private Research shared-account replay allocation; public API uses synthetic input and exact cash bounds.",
     "acceptance": "packages/core/tests/test_execution_policies.py",
     "scope": "Pure weighted release and cash-capped allocation. Reservation and fills remain in the account owner."
+  },
+  "daily_decision_intents": {
+    "provider": "packages/core/src/quant_backtest_core/daily/decision_policy.py",
+    "contract": "Explicit opt-in local v2 typed intents; one owner preserves protected orders and attests completed-session valuation. Default v1 mappings and static financial tables unchanged.",
+    "acceptance": "packages/core/tests/daily/test_decision_intents.py",
+    "docs": [
+      "docs/product/daily-inputs.md",
+      "docs/product/daily-inputs.zh-CN.md"
+    ],
+    "consumer_transition": "Provider first; consumers select the merged public interface independently."
   }
 }

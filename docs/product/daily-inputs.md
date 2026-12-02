@@ -359,3 +359,70 @@ endpoints that remain incomplete for another symbol. It is zero for the default
 policy. The native count is an integer; the product wire uses a decimal string.
 Consumers must retain these fields with `valuation_complete`: policy-complete
 valuation does not imply that every mark was current.
+
+## Explicit local daily intents (v2)
+
+The opt-in Python profile `local-asia-shanghai-regular-prior-close.v2` uses the same
+single financial owner and prior-session callback clock as v1. Select it with
+`run_daily(..., decision_profile=DAILY_DECISION_INTENTS_PROFILE)`. Import that
+constant, `NoRebalance`, and `Rebalance` from `quant_backtest_core.daily.decision_policy`.
+The default v1 mapping interface and static replay financial tables retain their
+behavior; `{}` remains liquidation in v1. v2 requires a typed intent:
+
+- `NoRebalance("reason_code")` skips strategy target creation, cancellation and
+  target-cash reset. It does not pause fills, expiry, zero-fill aborts, corporate
+  actions, settlement or T+1 updates. The result records its explicit reason.
+- `Rebalance(weights, no_order_symbols=frozenset())` applies full-target semantics
+  to every unprotected symbol. Empty weights still liquidate unprotected holdings;
+  zero weight is a sell target. Weights and protected names must be disjoint,
+  including zero weights. Symbols must belong to the explicit universe and weights
+  must be finite, nonnegative, non-bool numbers totaling at most one.
+
+Protected pending orders retain their original objects, remaining quantities and
+notionals, creation dates, deadlines, fill history and native fee identity. They
+may still fill or expire, and corporate actions may cancel them. A skipped decision
+never renews an existing deadline. Native fee groups include the trade date, so
+protection does not combine minimum commissions across sessions.
+
+Every v2 percent target, and every protected rebalance including empty weights,
+requires complete entry-session owner valuation before strategy order mutation.
+The latter restriction keeps target-cash diagnostics truthful even without active
+weights. `NoRebalance` does not require valuation. The owner rejects a mixed target
+when protected holdings and stock rights, remaining protected buy obligations and
+active target notionals exceed NAV. Protected sells do not supply assumed proceeds;
+weights are never privately normalized. Native available-cash and fee controls still
+bound actual fills. Target cash is the nonnegative residual after active targets,
+protected exposure and protected remaining buy obligations, before fees; it records
+that decision's plan and is not recomputed when an order later expires. A failure
+following entry-day corporate actions does not roll back those native actions.
+
+A v2 observation's immutable `valuation` is `None` initially. Later it captures the
+previous completed session from that owner's daily NAV and endpoint mark coverage,
+before next-entry quotes or actions. It contains per-symbol held and stock-right
+quantities and values, actual price field, quantity/price basis, currency, cash and
+receivable completeness, policy, source session/age and missing reasons. `nav` is
+`None` unless coverage is complete and the owner's NAV is finite and positive.
+Legacy finite NAV or cached last prices alone do not certify it. Marks distinguish
+`current`, `policy_valued` suspended quotes, and `unknown`; policy values never become
+current quotes. Date-only source and valuation clocks remain `None`,
+`time_semantics="session_date_only"`, and `close_confirmed=False`. In particular an
+`adj_open` mark is an owner execution mark, not evidence of a confirmed close.
+
+Set `require_completed_valuation=True` to reject unavailable completed valuation
+before invoking the callback and before next-entry corporate actions. This requires
+the owner's declared mark basis, not a close-price capability. The optional
+`allow_initial_cash_bootstrap=True` admits only the fresh initial cash-only state
+with finite positive configured cash, no holdings, rights or pending orders; its
+valuation remains `None`. Both flags require v2 and must be bools; bootstrap also
+requires the valuation requirement. There is no implicit fallback intent. JSON,
+CLI callable transport, restoration, external flows and close-confirmed valuation
+are outside this local profile.
+
+A v2 entry-planning rejection raises `DailyPlanningRejected` (a `ValueError`
+subclass, from `daily.decision_intents`). Its frozen `context` records the reason
+code, `stage="entry_planning"`, entry date, native cash/shares, and only that entry's
+already-observed corporate-action rows and native order cancellations. No strategy
+target cancellation has occurred. `account_complete=False` explicitly prevents
+this diagnostic snapshot from being treated as a completed result or restore point.
+Native actions are not rolled back. Other validation errors retain their own error
+paths; this exception does not conceal unrelated financial or input failures.

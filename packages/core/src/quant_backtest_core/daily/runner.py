@@ -158,14 +158,37 @@ def run_daily(
     *,
     decision_policy: DailyDecisionPolicy | None = None,
     decision_universe: tuple[str, ...] | None = None,
+    decision_profile: str = DAILY_DECISION_PROFILE,
+    require_completed_valuation: bool = False,
+    allow_initial_cash_bootstrap: bool = False,
 ) -> ExecutionAdjustedNavResult | ExecutionSimResult:
+    if (
+        type(require_completed_valuation) is not bool
+        or type(allow_initial_cash_bootstrap) is not bool
+    ):
+        raise ValueError("valuation requirement flags must be bool")
     if decision_policy is not None and request.mode != "adjusted":
         raise ValueError("local daily policy requires adjusted mode")
     validate_request(request)
     if (decision_policy is None) != (decision_universe is None):
         raise ValueError("daily policy and explicit universe must be supplied together")
+    if decision_policy is None and (
+        decision_profile != DAILY_DECISION_PROFILE
+        or require_completed_valuation
+        or allow_initial_cash_bootstrap
+    ):
+        raise ValueError("decision options require a daily policy")
+    decision_records: list[dict[str, Any]] = []
     owner_policy = (
-        _bind_daily_policy(request, decision_policy, decision_universe)
+        _bind_daily_policy(
+            request,
+            decision_policy,
+            decision_universe,
+            profile=decision_profile,
+            require_completed_valuation=require_completed_valuation,
+            allow_initial_cash_bootstrap=allow_initial_cash_bootstrap,
+            decision_records=decision_records,
+        )
         if decision_policy is not None and decision_universe is not None
         else None
     )
@@ -202,7 +225,19 @@ def run_daily(
             price_basis=request.price_basis,
             stock_allocations=request.stock_allocations,
             account_ref=request.account_ref,
-            **({"_owner_policy": owner_policy} if owner_policy is not None else {}),
+            **(
+                {
+                    "_owner_policy": owner_policy,
+                    "_valuation_metadata": (
+                        layout.price_col,
+                        layout.quantity_unit,
+                        request.price_basis,
+                        layout.currency,
+                    ),
+                }
+                if owner_policy is not None
+                else {}
+            ),
         )
     if result.summary.get("status") != "ok":
         raise ValueError(f"daily execution failed: {result.summary.get('status')}")
@@ -241,12 +276,20 @@ def run_daily(
     }
     if owner_policy is not None:
         summary["decision_policy"] = {
-            "profile": DAILY_DECISION_PROFILE,
+            "profile": decision_profile,
             "universe": list(decision_universe or ()),
             "holdings_source": "native-ledger-positive-shares",
             "sellable_shares": "unknown",
             "receivables": "unknown",
             "serialized_callable": "unsupported",
         }
+        if decision_profile != DAILY_DECISION_PROFILE:
+            summary["decision_policy"].update(
+                {
+                    "require_completed_valuation": require_completed_valuation,
+                    "allow_initial_cash_bootstrap": allow_initial_cash_bootstrap,
+                    "decisions": decision_records,
+                }
+            )
     summary["audit_time_semantics"] = "legacy date labels; not observed intraday clocks"
     return replace(result, summary=summary)
