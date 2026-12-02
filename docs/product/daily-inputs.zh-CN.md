@@ -337,3 +337,22 @@ v2 执行日计划被拒绝时抛出 `DailyPlanningRejected`，它是 `ValueErro
 此时尚未发生策略目标取消。`account_complete=False` 明确表示这只是诊断快照，不能作为
 完整账户结果或恢复点。原生行动不回滚。其他验证错误保留各自错误路径，这个异常不会
 掩盖无关的财务或输入故障。
+
+### 显式允许计划失败后继续
+
+`run_daily(..., planning_failure_policy="skip_rebalance")` 仅支持带原生 v2 策略的
+adjusted 回放。默认 `"raise"` 保留上述异常及默认财务表。未知值和不兼容配置档会在账户
+处理前被拒绝；该运行时选项不改变请求或请求指纹。
+
+仅消费所有者的 `incomplete_entry_valuation`、`unvalued_protected_stock_right` 和
+`protected_budget_exceeded` 三类计划门禁。它们发生在执行日公司行动和原生取消之后，
+策略取消订单、创建目标和修改目标现金之前。跳过本次新调仓，同一账本继续自然挂单成交、
+到期、T+1、费用、公司行动及每日估值；原生行动不回滚，旧订单保留原身份和期限。
+未知计划原因及其他错误仍抛出异常。
+
+只有显式启用的结果新增 `summary["planning_failures"]`，包含 `policy`、
+`skipped_rebalance_count` 和 `records`。每条记录包含
+`actual_outcome="skip_rebalance"`、`reason_code`、`entry_date`、
+`strategy_order_actions_changed=False`、`native_continued=True`。独立的策略决策日志仍记录
+前一交易日提出的决策。两类日志都不认证估值完整：缺失行情和未知区间收益继续按原覆盖
+规则保留未知。跳过操作不从异常快照恢复账户、不补价，也不证明实际容量。

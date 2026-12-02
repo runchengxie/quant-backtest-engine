@@ -338,6 +338,8 @@ def _process_adjusted_nav_trade_day(
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
     decision: NoRebalance | Rebalance | None = None,
+    planning_failure_policy: str = "raise",
+    planning_failures: list[dict[str, Any]] | None = None,
 ) -> None:
     trade_date = plan.tables.trade_dates[trade_idx]
     actions = ledger.corporate_actions
@@ -378,17 +380,41 @@ def _process_adjusted_nav_trade_day(
                 intent=decision,
             )
         except _PlanningBlocked as exc:
-            raise DailyPlanningRejected(
-                str(exc),
-                DailyPlanningFailure(
-                    reason_code=exc.reason_code,
-                    entry_date=trade_date.date().isoformat(),
-                    cash=ledger.cash,
-                    shares=ledger.shares,
-                    corporate_actions=tuple(actions.action_rows[first_action:]) if actions else (),
-                    native_order_cancellations=tuple(ledger.order_rows[first_native_order:]),
-                ),
-            ) from exc
+            if (
+                planning_failure_policy == "skip_rebalance"
+                and planning_failures is not None
+                and exc.reason_code
+                in {
+                    "incomplete_entry_valuation",
+                    "unvalued_protected_stock_right",
+                    "protected_budget_exceeded",
+                }
+            ):
+                # All these guards precede strategy order mutation. Native
+                # events above stand; natural orders and marks below continue.
+                planning_failures.append(
+                    {
+                        "actual_outcome": "skip_rebalance",
+                        "reason_code": exc.reason_code,
+                        "entry_date": trade_date.date().isoformat(),
+                        "strategy_order_actions_changed": False,
+                        "native_continued": True,
+                    }
+                )
+            else:
+                raise DailyPlanningRejected(
+                    str(exc),
+                    DailyPlanningFailure(
+                        reason_code=exc.reason_code,
+                        entry_date=trade_date.date().isoformat(),
+                        cash=ledger.cash,
+                        shares=ledger.shares,
+                        corporate_actions=tuple(actions.action_rows[first_action:])
+                        if actions
+                        else (),
+                        native_order_cancellations=tuple(ledger.order_rows[first_native_order:]),
+                    ),
+                ) from exc
 
     cash_box = {"cash": ledger.cash}
     # Phase 4 T+1: 当日可卖数量 = 当日开盘前持仓快照 (排除当日新买).
@@ -455,6 +481,8 @@ def _run_adjusted_nav_ledger(
     valuation_metadata: tuple[str, str, str, str] | None = None,
     symbol_attribution_rows: list[dict[str, Any]] | None = None,
     daily_attribution_rows: list[dict[str, Any]] | None = None,
+    planning_failure_policy: str = "raise",
+    planning_failures: list[dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     ledger = _initial_adjusted_nav_ledger(config)
     ledger.corporate_actions = corporate_actions
@@ -479,6 +507,8 @@ def _run_adjusted_nav_ledger(
             config=config,
             trade_fee_model=trade_fee_model,
             decision=decision,
+            planning_failure_policy=planning_failure_policy,
+            planning_failures=planning_failures,
         )
         if valuation_rows is not None:
             row = ledger.daily_rows[-1]
@@ -584,6 +614,7 @@ def simulate_execution_adjusted_nav(
     ]
     | None = None,
     _valuation_metadata: tuple[str, str, str, str] | None = None,
+    _planning_failure_policy: str = "raise",
 ) -> ExecutionAdjustedNavResult:
     if config.valuation_policy == "suspended_last_quote":
         _validate_valuation_selectors(
@@ -664,6 +695,7 @@ def simulate_execution_adjusted_nav(
     valuation_rows: list[dict[str, Any]] = []
     symbol_attribution_rows: list[dict[str, Any]] = []
     daily_attribution_rows: list[dict[str, Any]] = []
+    planning_failures: list[dict[str, Any]] = []
     daily, orders, fills = _run_adjusted_nav_ledger(
         plan=plan,
         config=config,
@@ -674,6 +706,8 @@ def simulate_execution_adjusted_nav(
         valuation_rows=valuation_rows,
         symbol_attribution_rows=symbol_attribution_rows,
         daily_attribution_rows=daily_attribution_rows,
+        planning_failure_policy=_planning_failure_policy,
+        planning_failures=planning_failures,
     )
     summary = _summarize_adjusted_nav(
         config,
@@ -685,6 +719,12 @@ def simulate_execution_adjusted_nav(
         trade_fee_model=trade_fee_model,
     )
     action_frame, holdings = None, None
+    if _planning_failure_policy != "raise":
+        summary["planning_failures"] = {
+            "policy": _planning_failure_policy,
+            "skipped_rebalance_count": len(planning_failures),
+            "records": planning_failures,
+        }
     if action_ledger is not None:
         summary["corporate_actions"] = _action_conventions()
         if allocations:
