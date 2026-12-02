@@ -6,12 +6,14 @@ import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from .contracts import DailyReplayRequest
 from .dated_fees import DatedTradeFeeModel
+from .decision_intents import DailyCompletedValuation, NoRebalance, Rebalance
 from .execution_sim.models import _AdjustedNavLedger
 
 
@@ -36,6 +38,7 @@ class DailyDecisionObservation:
     # receivables are not uniformly available from every native daily path.
     sellable_shares: Mapping[str, float] | None = None
     receivables: Mapping[str, float] | None = None
+    valuation: DailyCompletedValuation | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "shares", MappingProxyType(dict(self.shares)))
@@ -43,18 +46,35 @@ class DailyDecisionObservation:
 
 
 DAILY_DECISION_PROFILE = "local-asia-shanghai-regular-prior-close.v1"
+DAILY_DECISION_INTENTS_PROFILE = "local-asia-shanghai-regular-prior-close.v2"
 
 
-DailyDecisionPolicy = Callable[[DailyDecisionObservation], Mapping[str, float]]
-_DailyOwnerPolicy = Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]]
+DailyDecisionPolicy = Callable[
+    [DailyDecisionObservation], Mapping[str, float] | NoRebalance | Rebalance
+]
+_DailyOwnerPolicy = Callable[
+    [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+]
 
 
 def _bind_daily_policy(
     request: DailyReplayRequest,
     policy: DailyDecisionPolicy,
     universe: tuple[str, ...],
+    *,
+    profile: str = DAILY_DECISION_PROFILE,
+    require_completed_valuation: bool = False,
+    allow_initial_cash_bootstrap: bool = False,
+    decision_records: list[dict[str, Any]] | None = None,
 ) -> _DailyOwnerPolicy:
     """Admit prior-session close decisions before any owner execution begins."""
+    if profile not in (DAILY_DECISION_PROFILE, DAILY_DECISION_INTENTS_PROFILE):
+        raise ValueError("unsupported daily decision profile")
+    v2 = profile == DAILY_DECISION_INTENTS_PROFILE
+    if (require_completed_valuation or allow_initial_cash_bootstrap) and not v2:
+        raise ValueError("valuation requirements require explicit v2 profile")
+    if allow_initial_cash_bootstrap and not require_completed_valuation:
+        raise ValueError("initial valuation bootstrap requires valuation requirement")
     if request.mode != "adjusted":
         raise ValueError("local daily policy requires adjusted mode")
     if request.calendar.timezone != "Asia/Shanghai":
@@ -94,7 +114,9 @@ def _bind_daily_policy(
         schedule[pd.Timestamp(row.entry_date)] = (row.rebalance_date, clock.decision_ns)
     allowed = frozenset(universe)
 
-    def decide(ledger: _AdjustedNavLedger, entry: pd.Timestamp) -> dict[str, float]:
+    def decide(
+        ledger: _AdjustedNavLedger, entry: pd.Timestamp
+    ) -> dict[str, float] | NoRebalance | Rebalance:
         rebalance, decision_ns = schedule[entry]
         completed = (
             pd.Timestamp(ledger.daily_rows[-1]["trade_date"]).date().isoformat()
@@ -103,6 +125,29 @@ def _bind_daily_policy(
         )
         if completed is not None and completed != rebalance:
             raise ValueError("daily policy state must end at the declared decision session")
+        valuation = ledger.completed_valuation
+        if (
+            require_completed_valuation
+            and not (
+                completed is None
+                and allow_initial_cash_bootstrap
+                and not ledger.shares
+                and not ledger.open_orders
+                and (
+                    ledger.corporate_actions is None
+                    or (not ledger.corporate_actions.stock_by_symbol() and not ledger.daily_rows)
+                )
+                and math.isfinite(ledger.cash)
+                and ledger.cash > 0
+                and ledger.cash == request.config.portfolio_value
+            )
+            and (
+                valuation is None
+                or valuation.nav is None
+                or valuation.completed_session != rebalance
+            )
+        ):
+            raise ValueError("required completed-session valuation unavailable")
         observation = DailyDecisionObservation(
             rebalance,
             entry.date().isoformat(),
@@ -114,8 +159,39 @@ def _bind_daily_policy(
                 DailyPendingOrder(o.symbol, o.side, o.remaining_notional, o.remaining_quantity)
                 for o in ledger.open_orders
             ),
+            valuation=valuation if v2 else None,
         )
         proposed = policy(observation)
+        protected: frozenset[str] = frozenset()
+        if v2:
+            if isinstance(proposed, NoRebalance):
+                if (
+                    not isinstance(proposed.reason_code, str)
+                    or not proposed.reason_code
+                    or proposed.reason_code.strip() != proposed.reason_code
+                ):
+                    raise ValueError("no-rebalance requires a normalized reason code")
+                if decision_records is not None:
+                    decision_records.append(
+                        {
+                            "rebalance_date": rebalance,
+                            "entry_date": entry.date().isoformat(),
+                            "action": "no_rebalance",
+                            "reason_code": proposed.reason_code,
+                        }
+                    )
+                return proposed
+            if not isinstance(proposed, Rebalance):
+                raise ValueError("daily v2 policy must return an explicit intent")
+            protected = proposed.no_order_symbols
+            if any(
+                not isinstance(s, str) or not s or s.strip() != s or s not in allowed
+                for s in protected
+            ):
+                raise ValueError("no-order symbol outside universe or invalid")
+            if protected.intersection(proposed.weights):
+                raise ValueError("weights and no-order symbols overlap")
+            proposed = proposed.weights
         if not isinstance(proposed, Mapping):
             raise ValueError("daily policy must return a weight mapping")
         weights = {}
@@ -131,6 +207,15 @@ def _bind_daily_policy(
             weights[symbol] = value
         if sum(weights.values()) > 1.0 + 1e-9:
             raise ValueError("daily policy target weights exceed full investment")
-        return weights
+        if v2 and decision_records is not None:
+            decision_records.append(
+                {
+                    "rebalance_date": rebalance,
+                    "entry_date": entry.date().isoformat(),
+                    "action": "rebalance",
+                    "no_order_symbols": sorted(protected),
+                }
+            )
+        return Rebalance(weights, protected) if v2 else weights
 
     return decide

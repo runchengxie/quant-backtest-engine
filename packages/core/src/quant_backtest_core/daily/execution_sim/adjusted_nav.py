@@ -14,6 +14,12 @@ from quant_backtest_core._minute.corporate_actions import (
 )
 
 from ..dated_fees import DatedTradeFeeModel
+from ..decision_intents import (
+    DailyPlanningFailure,
+    DailyPlanningRejected,
+    NoRebalance,
+    Rebalance,
+)
 from ..execution import DetailedTradeFeeModel, SlippageModel
 from ..stock_allocations import StockAllocation, bind_stock_allocations
 from ..types import CostBreakdown
@@ -25,6 +31,7 @@ from .attribution import (
 from .capacity import _position_values_by_symbol, _positions_value, _refresh_last_prices
 from .config import ExecutionSimConfig, _validate_valuation_selectors
 from .corporate_actions import RECEIVABLE_COLUMNS, _action_conventions, _CorporateActionLedger
+from .decision_valuation import completed_valuation
 from .models import (
     SupportedTradeFeeModel,
     _AdjustedNavLedger,
@@ -60,6 +67,12 @@ from .table_preparation import (
 from .valuation import VALUATION_MARK_COLUMNS, endpoint_marks
 
 TradeFeeModel = SupportedTradeFeeModel
+
+
+class _PlanningBlocked(ValueError):
+    def __init__(self, reason_code: str, message: str) -> None:
+        super().__init__(message)
+        self.reason_code = reason_code
 
 
 def _build_adjusted_nav_plan(
@@ -119,31 +132,96 @@ def _start_adjusted_nav_target_orders(
     trade_idx: int,
     nav_before_orders: float,
     config: ExecutionSimConfig,
+    intent: Rebalance | None = None,
 ) -> None:
+    protected = intent.no_order_symbols if intent is not None else frozenset()
+    rebalance_date, target_weights = plan.targets_by_entry[trade_date]
+    if intent is not None:
+        target_weights = dict(intent.weights)
+    protected_value = 0.0
+    obligations = 0.0
+    if intent is not None and (protected or target_weights):
+        actions = ledger.corporate_actions
+        rights = actions.stock_by_symbol() if actions is not None else {}
+        coverage = endpoint_marks(
+            day=trade_date,
+            shares=ledger.shares,
+            cash=ledger.cash,
+            price_table=plan.tables.price_table,
+            config=config,
+            last_prices=ledger.last_prices,
+            suspension_table=plan.tables.suspension_table,
+            trade_dates=plan.tables.trade_dates,
+            stock_receivables=rights,
+            cash_receivable=sum(actions.values(trade_date, plan.tables)[:1]) if actions else 0.0,
+            stock_receivable_value=sum(actions.values(trade_date, plan.tables)[1:])
+            if actions
+            else 0.0,
+        )
+        if (
+            not coverage["endpoint_complete"]
+            or not np.isfinite(nav_before_orders)
+            or nav_before_orders <= 0
+        ):
+            raise _PlanningBlocked(
+                "incomplete_entry_valuation",
+                "v2 rebalance requires complete owner valuation",
+            )
+        values = _position_values_by_symbol(
+            ledger.shares, trade_date, plan.tables.price_table, ledger.last_prices
+        )
+        for symbol in protected:
+            protected_value += values.get(symbol, 0.0)
+            if rights.get(symbol, 0.0):
+                price = plan.tables.price_table.at[trade_date, symbol]
+                if not np.isfinite(price) or price <= 0:
+                    raise _PlanningBlocked(
+                        "unvalued_protected_stock_right",
+                        "protected stock right requires owner valuation",
+                    )
+                protected_value += rights[symbol] * price
+        obligations = sum(
+            max(o.remaining_notional, 0.0)
+            for o in ledger.open_orders
+            if o.symbol in protected and o.side == "buy"
+        )
+        if (
+            target_weights
+            and protected_value + obligations + sum(target_weights.values()) * nav_before_orders
+            > nav_before_orders + 1e-8
+        ):
+            raise _PlanningBlocked(
+                "protected_budget_exceeded",
+                "protected exposure and pending buy obligations exceed owner budget",
+            )
     _finalize_open_nav_orders(
-        ledger.open_orders,
+        [o for o in ledger.open_orders if o.symbol not in protected],
         ledger.order_rows,
         trade_date=trade_date,
         participation_rate=config.participation_rate,
         status_by_side={"buy": "cancelled_new_target", "sell": "replaced_new_target"},
     )
-    ledger.open_orders = []
-    rebalance_date, target_weights = plan.targets_by_entry[trade_date]
-    ledger.target_cash_notional = _target_cash_notional(target_weights, nav_before_orders)
+    retained = [o for o in ledger.open_orders if o.symbol in protected]
+    ledger.target_cash_notional = max(
+        _target_cash_notional(target_weights, nav_before_orders) - protected_value - obligations,
+        0.0,
+    )
     if ledger.corporate_actions is not None:
         # Pending stock already contributes to economic exposure. Reduce only
         # the held-share target; never put untradable rights in execution shares.
         target_weights = dict(target_weights)
         for symbol, quantity in ledger.corporate_actions.stock_by_symbol().items():
+            if symbol in protected:
+                continue
             value = quantity * float(plan.tables.price_table.at[trade_date, symbol])
             weight = value / nav_before_orders if nav_before_orders > 0 else 0.0
             target_weights[symbol] = max(target_weights.get(symbol, 0.0) - weight, 0.0)
-    ledger.open_orders = _build_nav_orders_for_target(
+    ledger.open_orders = retained + _build_nav_orders_for_target(
         rebalance_date=rebalance_date,
         entry_date=trade_date,
         next_entry_date=plan.next_entry_by_date[trade_date],
         target_weights=target_weights,
-        shares=ledger.shares,
+        shares={s: q for s, q in ledger.shares.items() if s not in protected},
         cash=ledger.cash,
         nav=nav_before_orders,
         trade_idx=trade_idx,
@@ -259,9 +337,12 @@ def _process_adjusted_nav_trade_day(
     trade_idx: int,
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
+    decision: NoRebalance | Rebalance | None = None,
 ) -> None:
     trade_date = plan.tables.trade_dates[trade_idx]
     actions = ledger.corporate_actions
+    first_action = len(actions.action_rows) if actions is not None else 0
+    first_native_order = len(ledger.order_rows)
     if actions is not None:
         affected = actions.open_day(ledger, trade_date)
         actions.validate_marks(ledger, trade_date, plan.tables)
@@ -285,15 +366,29 @@ def _process_adjusted_nav_trade_day(
     )
     if actions is not None:
         nav_before_orders += sum(actions.values(trade_date, plan.tables))
-    if trade_date in plan.targets_by_entry:
-        _start_adjusted_nav_target_orders(
-            ledger,
-            plan=plan,
-            trade_date=trade_date,
-            trade_idx=trade_idx,
-            nav_before_orders=nav_before_orders,
-            config=config,
-        )
+    if trade_date in plan.targets_by_entry and not isinstance(decision, NoRebalance):
+        try:
+            _start_adjusted_nav_target_orders(
+                ledger,
+                plan=plan,
+                trade_date=trade_date,
+                trade_idx=trade_idx,
+                nav_before_orders=nav_before_orders,
+                config=config,
+                intent=decision,
+            )
+        except _PlanningBlocked as exc:
+            raise DailyPlanningRejected(
+                str(exc),
+                DailyPlanningFailure(
+                    reason_code=exc.reason_code,
+                    entry_date=trade_date.date().isoformat(),
+                    cash=ledger.cash,
+                    shares=ledger.shares,
+                    corporate_actions=tuple(actions.action_rows[first_action:]) if actions else (),
+                    native_order_cancellations=tuple(ledger.order_rows[first_native_order:]),
+                ),
+            ) from exc
 
     cash_box = {"cash": ledger.cash}
     # Phase 4 T+1: 当日可卖数量 = 当日开盘前持仓快照 (排除当日新买).
@@ -352,8 +447,12 @@ def _run_adjusted_nav_ledger(
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
     corporate_actions: _CorporateActionLedger | None = None,
-    _owner_policy: Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]] | None = None,
+    _owner_policy: Callable[
+        [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+    ]
+    | None = None,
     valuation_rows: list[dict[str, Any]] | None = None,
+    valuation_metadata: tuple[str, str, str, str] | None = None,
     symbol_attribution_rows: list[dict[str, Any]] | None = None,
     daily_attribution_rows: list[dict[str, Any]] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -363,10 +462,14 @@ def _run_adjusted_nav_ledger(
     opening_complete = True
     for trade_idx in range(plan.start_idx, len(plan.tables.trade_dates)):
         trade_date = plan.tables.trade_dates[trade_idx]
+        decision = None
         if _owner_policy is not None and trade_date in plan.targets_by_entry:
             rebalance_date, _ = plan.targets_by_entry[trade_date]
             weights = _owner_policy(ledger, trade_date)
-            plan.targets_by_entry[trade_date] = (rebalance_date, weights)
+            if isinstance(weights, (NoRebalance, Rebalance)):
+                decision = weights
+            else:
+                plan.targets_by_entry[trade_date] = (rebalance_date, weights)
         opening_equity = ledger.previous_nav
         first_fill = len(ledger.fill_rows)
         _process_adjusted_nav_trade_day(
@@ -375,6 +478,7 @@ def _run_adjusted_nav_ledger(
             trade_idx=trade_idx,
             config=config,
             trade_fee_model=trade_fee_model,
+            decision=decision,
         )
         if valuation_rows is not None:
             row = ledger.daily_rows[-1]
@@ -397,6 +501,19 @@ def _run_adjusted_nav_ledger(
                     stock_receivable_value=row.get("stock_receivable_value", 0.0),
                 )
             )
+
+            if valuation_metadata is not None:
+                field, quantity, basis, currency = valuation_metadata
+                ledger.completed_valuation = completed_valuation(
+                    ledger,
+                    plan.tables,
+                    trade_date,
+                    valuation_rows[-1],
+                    price_field=field,
+                    quantity_basis=quantity,
+                    price_basis=basis,
+                    currency=currency,
+                )
 
         if symbol_attribution_rows is not None and daily_attribution_rows is not None:
             assert valuation_rows is not None
@@ -462,7 +579,11 @@ def simulate_execution_adjusted_nav(
     price_basis: str | None = None,
     stock_allocations: tuple[StockAllocation, ...] = (),
     account_ref: str | None = None,
-    _owner_policy: Callable[[_AdjustedNavLedger, pd.Timestamp], dict[str, float]] | None = None,
+    _owner_policy: Callable[
+        [_AdjustedNavLedger, pd.Timestamp], dict[str, float] | NoRebalance | Rebalance
+    ]
+    | None = None,
+    _valuation_metadata: tuple[str, str, str, str] | None = None,
 ) -> ExecutionAdjustedNavResult:
     if config.valuation_policy == "suspended_last_quote":
         _validate_valuation_selectors(
@@ -549,6 +670,7 @@ def simulate_execution_adjusted_nav(
         trade_fee_model=trade_fee_model,
         corporate_actions=action_ledger,
         _owner_policy=_owner_policy,
+        valuation_metadata=_valuation_metadata,
         valuation_rows=valuation_rows,
         symbol_attribution_rows=symbol_attribution_rows,
         daily_attribution_rows=daily_attribution_rows,
