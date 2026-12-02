@@ -52,6 +52,7 @@ class ExecutionAdjustedNavResult:
     valuation_marks: pd.DataFrame | None = None
     symbol_attribution: pd.DataFrame | None = None
     daily_attribution: pd.DataFrame | None = None
+    position_snapshots: pd.DataFrame | None = None
 
     def to_cost_evidence(
         self, *, source_id: str, source_revision: str, currency: str | None = None

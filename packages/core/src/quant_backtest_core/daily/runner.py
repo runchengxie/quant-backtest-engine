@@ -167,7 +167,12 @@ def run_daily(
     require_completed_valuation: bool = False,
     allow_initial_cash_bootstrap: bool = False,
     planning_failure_policy: str = "raise",
+    retain_daily_positions: bool = False,
 ) -> ExecutionAdjustedNavResult | ExecutionSimResult:
+    if type(retain_daily_positions) is not bool:
+        raise ValueError("retain_daily_positions must be bool")
+    if retain_daily_positions and request.mode != "adjusted":
+        raise ValueError("retain_daily_positions requires adjusted mode")
     if planning_failure_policy not in ("raise", "skip_rebalance"):
         raise ValueError("unknown planning_failure_policy")
     if planning_failure_policy != "raise" and (
@@ -239,6 +244,7 @@ def run_daily(
             trade_fee_model=request.fee_model,
             corporate_actions=request.legacy_corporate_actions(),
             price_basis=request.price_basis,
+            **({"retain_daily_positions": True} if retain_daily_positions else {}),
             stock_allocations=request.stock_allocations,
             account_ref=request.account_ref,
             **(
@@ -256,7 +262,7 @@ def run_daily(
                         else {}
                     ),
                 }
-                if owner_policy is not None
+                if owner_policy is not None or retain_daily_positions
                 else {}
             ),
         )
