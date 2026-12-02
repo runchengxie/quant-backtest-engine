@@ -214,3 +214,5 @@ is a later evidence stage. This page does not certify readiness to manage live a
 Completed native adjusted holdings can be retained separately through the
 [opt-in daily position snapshots](daily-position-snapshots.md). Cached numeric
 marks remain distinct from strict account completeness.
+
+An explicitly selected local profile can use [partial planning capital](partial-capital.md) while keeping excluded holdings and unknown full-account valuation intact.

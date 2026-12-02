@@ -28,6 +28,54 @@ class Rebalance:
 
 
 @dataclass(frozen=True, slots=True)
+class PartialCapitalRebalance:
+    weights: Mapping[str, float]
+    excluded_capital_symbols: frozenset[str]
+    no_order_symbols: frozenset[str]
+
+    def __post_init__(self) -> None:
+        from .partial_capital import PartialCapitalProjectionError
+
+        if isinstance(self.excluded_capital_symbols, (str, bytes)) or isinstance(
+            self.no_order_symbols, (str, bytes)
+        ):
+            raise PartialCapitalProjectionError(
+                "invalid_exclusion", "symbol collections must not be strings"
+            )
+        try:
+            excluded = tuple(self.excluded_capital_symbols)
+            protected = tuple(self.no_order_symbols)
+        except TypeError as exc:
+            raise PartialCapitalProjectionError(
+                "invalid_exclusion", "invalid symbol collection"
+            ) from exc
+        if any(
+            not isinstance(symbol, str) or not symbol or symbol.strip() != symbol
+            for symbol in (*excluded, *protected)
+        ):
+            raise PartialCapitalProjectionError(
+                "invalid_exclusion", "symbols must be normalized names"
+            )
+        if (
+            not excluded
+            or len(set(excluded)) != len(excluded)
+            or len(set(protected)) != len(protected)
+            or not set(excluded) <= set(protected)
+        ):
+            raise PartialCapitalProjectionError(
+                "invalid_exclusion", "exclusions must be unique, nonempty and protected"
+            )
+        frozen = Rebalance(self.weights, frozenset(protected))
+        if frozen.no_order_symbols.intersection(frozen.weights):
+            raise PartialCapitalProjectionError(
+                "invalid_exclusion", "targets and protected symbols overlap"
+            )
+        object.__setattr__(self, "weights", frozen.weights)
+        object.__setattr__(self, "no_order_symbols", frozen.no_order_symbols)
+        object.__setattr__(self, "excluded_capital_symbols", frozenset(excluded))
+
+
+@dataclass(frozen=True, slots=True)
 class DailyMarkEvidence:
     quantity: float
     stock_right_quantity: float

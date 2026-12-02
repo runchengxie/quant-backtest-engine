@@ -100,5 +100,7 @@
   "development.zh-CN/": "开发与验证",
   "third-party-notices.zh-CN/": "第三方声明",
   "product/daily-position-snapshots/": "Daily position snapshots",
-  "product/daily-position-snapshots.zh-CN/": "日频持仓快照"
+  "product/daily-position-snapshots.zh-CN/": "日频持仓快照",
+  "product/partial-capital/": "Explicit partial capital",
+  "product/partial-capital.zh-CN/": "显式部分资本调仓"
 }
