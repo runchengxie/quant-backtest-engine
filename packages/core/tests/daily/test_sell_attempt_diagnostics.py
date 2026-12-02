@@ -323,3 +323,71 @@ def test_native_account_multiple_symbols_keys_and_bitwise_financial_parity(kind)
         replace(r, config=replace(r.config, record_sell_attempts=True)), retain_daily_positions=True
     )
     pd.testing.assert_frame_equal(on.sell_attempts, second.sell_attempts, check_exact=True)
+
+
+def test_existing_positional_constructors_keep_their_original_field_order():
+    from dataclasses import fields
+
+    from quant_backtest_core.daily.execution_sim.results import ExecutionAdjustedNavResult
+
+    original_config_defaults = [
+        f.default for f in fields(ExecutionSimConfig) if f.name != "record_sell_attempts"
+    ]
+    config = ExecutionSimConfig(*original_config_defaults)
+    assert config.valuation_policy == "current_mark_only"
+    assert config.record_sell_attempts is False
+    frame, snapshots = pd.DataFrame(), pd.DataFrame({"shares": [1.0]})
+    result = ExecutionAdjustedNavResult(
+        {}, frame, frame, frame, None, None, None, None, None, snapshots
+    )
+    assert result.position_snapshots is snapshots
+    assert result.sell_attempts is None
+
+
+def test_award_account_parity_and_consecutive_rebalance_order_keys():
+    from test_execution_corporate_actions import SESSIONS, positions, prices, run
+    from test_stock_allocations import award, stock_action
+
+    config = ExecutionSimConfig(
+        enabled=True,
+        portfolio_value=1010,
+        participation_rate=1,
+        liquidity_cols=("amount",),
+        enforce_t1=True,
+        sell_round_lot=100,
+    )
+    kwargs = dict(
+        targets=positions((SESSIONS[0], "AAA", 1), (SESSIONS[4], "AAA", 0)),
+        quotes=prices((10, 10 / 1.45, 10 / 1.45, 10 / 1.45, 10 / 1.45)),
+        stock_allocations=(award(),),
+        account_ref="synthetic-account",
+    )
+    off = run([stock_action()], config=config, **kwargs)
+    on = run([stock_action()], config=replace(config, record_sell_attempts=True), **kwargs)
+    for name in (
+        "daily",
+        "fills",
+        "orders",
+        "actions",
+        "holdings",
+        "valuation_marks",
+        "symbol_attribution",
+        "daily_attribution",
+    ):
+        pd.testing.assert_frame_equal(getattr(off, name), getattr(on, name), check_exact=True)
+    assert on.sell_attempts.actual_fill_quantity.tolist() == [146.0]
+    targets = positions(
+        (SESSIONS[0], "AAA", 1),
+        (SESSIONS[1], "BBB", 1),
+        (SESSIONS[2], "AAA", 1),
+        (SESSIONS[3], "BBB", 1),
+    )
+    result = run(
+        [],
+        targets=targets,
+        quotes=prices((10, 10, 10, 10, 10)),
+        config=replace(config, portfolio_value=1000, record_sell_attempts=True),
+    )
+    assert result.sell_attempts.order_key.nunique() == 3
+    assert result.sell_attempts.attempt_key.nunique() == len(result.sell_attempts)
+    assert result.sell_attempts.query("symbol == 'AAA'").order_key.nunique() == 2

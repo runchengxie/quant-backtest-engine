@@ -48,11 +48,10 @@ class ExecutionSimConfig:
     # Independent opt-in raw-share sell policy; round_lot applies to buys only.
     sell_round_lot: int | None = None
 
-    record_sell_attempts: bool = False
-
     valuation_policy: str = "current_mark_only"
     valuation_suspension_col: str | None = None
     valuation_max_stale_sessions: int | None = None
+    record_sell_attempts: bool = False
 
     def __post_init__(self) -> None:
         if type(self.record_sell_attempts) is not bool:
