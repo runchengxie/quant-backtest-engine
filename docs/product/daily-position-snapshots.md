@@ -35,3 +35,9 @@ performance. A missing quote does not imply delisting. Listing status controls
 execution; it does not extinguish shares, create cash recovery or authorize a
 write-off. Existing raw dividend/stock distributions retain their supported
 semantics; there is no delisting settlement contract in this option.
+
+The result dataclass gains an optional field. `dataclasses.asdict` and field
+enumeration therefore include `position_snapshots=None` even with the default
+option. Existing financial tables and summaries are preserved; serialized result
+objects are not promised to be byte-identical. Raw stock rights still require
+valid raw marks under the existing fail-closed corporate-action validation.
