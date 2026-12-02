@@ -342,6 +342,7 @@ def _process_adjusted_nav_trade_day(
     decision: NoRebalance | Rebalance | None = None,
     planning_failure_policy: str = "raise",
     planning_failures: list[dict[str, Any]] | None = None,
+    quote_sessions: dict[str, pd.Timestamp] | None = None,
 ) -> None:
     trade_date = plan.tables.trade_dates[trade_idx]
     actions = ledger.corporate_actions
@@ -361,7 +362,13 @@ def _process_adjusted_nav_trade_day(
             },
         )
         ledger.open_orders = [order for order in ledger.open_orders if order.symbol not in affected]
-    _refresh_last_prices(ledger.last_prices, ledger.shares, trade_date, plan.tables.price_table)
+    _refresh_last_prices(
+        ledger.last_prices,
+        ledger.shares,
+        trade_date,
+        plan.tables.price_table,
+        quote_sessions=quote_sessions,
+    )
     nav_before_orders = ledger.cash + _positions_value(
         ledger.shares,
         trade_date,
@@ -452,7 +459,13 @@ def _process_adjusted_nav_trade_day(
         actions.capture_close(ledger, trade_date)
         actions.snapshot(ledger, trade_date, plan.tables)
     # Include newly acquired positions before a later missing quote needs this mark.
-    _refresh_last_prices(ledger.last_prices, ledger.shares, trade_date, plan.tables.price_table)
+    _refresh_last_prices(
+        ledger.last_prices,
+        ledger.shares,
+        trade_date,
+        plan.tables.price_table,
+        quote_sessions=quote_sessions,
+    )
     _retain_open_adjusted_nav_orders(
         ledger,
         trade_date=trade_date,
@@ -514,6 +527,7 @@ def _run_adjusted_nav_ledger(
             decision=decision,
             planning_failure_policy=planning_failure_policy,
             planning_failures=planning_failures,
+            quote_sessions=quote_sessions if position_rows is not None else None,
         )
         if valuation_rows is not None:
             row = ledger.daily_rows[-1]

@@ -138,3 +138,35 @@ def test_raw_corporate_action_holdings_remain_unchanged():
     assert old.summary == new.summary
     assert new.position_snapshots.stock_receivable_shares.sum() == 0
     assert new.position_snapshots.cash_receivable.tolist() == [0.0, 100.0, 100.0, 0.0, 0.0]
+
+
+def test_sold_position_retains_actual_owner_cache_source_for_cash_rights():
+    from test_execution_corporate_actions import SESSIONS, action, positions, prices, run
+
+    result = run(
+        [action()],
+        targets=positions((SESSIONS[0], "AAA", 1), (SESSIONS[1], "__CASH__", 0)),
+        quotes=prices((10, 9, float("nan"), 9, 9)),
+        retain_daily_positions=True,
+    )
+    row = result.position_snapshots.query("trade_date == '20260909'").iloc[0]
+    assert row.shares == 0 and row.cash_receivable == 100
+    assert row.numeric_mark == 9
+    assert row.numeric_quote_date == "2026-09-08"
+    assert row.numeric_quote_age_sessions == 1
+
+
+def test_cash_right_only_current_quote_does_not_relabel_unmodified_owner_cache():
+    from test_execution_corporate_actions import SESSIONS, action, positions, prices, run
+
+    result = run(
+        [action(cash_pay_date=SESSIONS[4])],
+        targets=positions((SESSIONS[0], "AAA", 1), (SESSIONS[1], "__CASH__", 0)),
+        quotes=prices((10, 9, 11, float("nan"), 9)),
+        retain_daily_positions=True,
+    )
+    row = result.position_snapshots.query("trade_date == '20260910'").iloc[0]
+    assert row.shares == 0 and row.cash_receivable == 100
+    assert row.numeric_mark == 9
+    assert row.numeric_quote_date == "2026-09-08"
+    assert row.numeric_quote_age_sessions == 2

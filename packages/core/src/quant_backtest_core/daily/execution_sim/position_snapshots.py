@@ -64,8 +64,6 @@ def append_position_snapshots(
             continue
         current = _price_at(symbol, day, tables.price_table)
         has_current = bool(np.isfinite(current))
-        if has_current and quantity > 0:
-            quote_sessions[symbol] = day
         numeric = float(current) if has_current else float(ledger.last_prices.get(symbol, np.nan))
         status = (
             "current" if has_current else "policy_valued" if symbol in policy_symbols else "unknown"
