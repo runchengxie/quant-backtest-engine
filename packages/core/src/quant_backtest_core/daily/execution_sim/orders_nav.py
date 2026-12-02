@@ -50,6 +50,7 @@ from .orders_nav_states import (
     _update_nav_order,
     _update_state,
 )
+from .sell_attempts import SellAttemptRecorder
 
 TradeFeeModel = SupportedTradeFeeModel
 
@@ -486,6 +487,7 @@ def _execute_nav_orders_for_day(
     fee_group_notionals: dict[str, float],
     market_rules: _MarketRules | None = None,
     t1_available: dict[str, float] | None = None,
+    sell_attempts: SellAttemptRecorder | None = None,
 ) -> tuple[float, CostBreakdown]:
     traded_notional = 0.0
     transaction_cost = CostBreakdown()
@@ -504,6 +506,7 @@ def _execute_nav_orders_for_day(
         fee_group_notionals=fee_group_notionals,
         market_rules=market_rules,
         t1_available=t1_available,
+        sell_attempts=sell_attempts,
     )
     traded_notional += sell_traded
     transaction_cost = _add_breakdown(transaction_cost, sell_cost)
@@ -544,6 +547,7 @@ def _execute_nav_sell_orders_for_day(
     fee_group_notionals: dict[str, float],
     market_rules: _MarketRules | None = None,
     t1_available: dict[str, float] | None = None,
+    sell_attempts: SellAttemptRecorder | None = None,
 ) -> tuple[float, CostBreakdown]:
     traded_notional = 0.0
     transaction_cost = CostBreakdown()
@@ -551,6 +555,12 @@ def _execute_nav_sell_orders_for_day(
         [item for item in open_orders if item.side == "sell" and not _nav_order_is_complete(item)],
         key=lambda item: item.symbol,
     ):
+        observation = sell_attempts.begin(order, trade_date) if sell_attempts else None
+
+        def finish(stage: str, reason: str) -> None:
+            if sell_attempts is not None and observation is not None:
+                sell_attempts.finish(observation, stage, reason)
+
         # Phase 4: 上市/停牌/退市 — 非 listed 状态当日不可卖.
         if (
             market_rules is not None
@@ -558,6 +568,7 @@ def _execute_nav_sell_orders_for_day(
             and _listing_status_at(order.symbol, trade_date, tables.listing_status_table)
             != "listed"
         ):
+            finish("listing", "listing_not_tradable")
             continue
         # Phase 4: 跌停 — 价格向下触板当日不可卖.
         if (
@@ -565,9 +576,11 @@ def _execute_nav_sell_orders_for_day(
             and market_rules.enforce_price_limits
             and _limit_down_at(order.symbol, trade_date, tables.limit_down_table)
         ):
+            finish("price_limit", "limit_down_gate")
             continue
         price = _price_at(order.symbol, trade_date, tables.price_table)
         if not np.isfinite(price):
+            finish("quote", "missing_execution_price")
             continue
         held_quantity = max(float(shares.get(order.symbol, 0.0)), 0.0)
         capacity = _capacity_notional(
@@ -594,11 +607,31 @@ def _execute_nav_sell_orders_for_day(
             sellable_quantity,
             max(float(capacity) / float(price), 0.0),
         )
+        if observation is not None:
+            observation.update(
+                observed_execution_price=price,
+                pre_trade_shares=held_quantity,
+                pre_trade_sellable_shares=sellable_quantity,
+                remaining_request_quantity=remaining_quantity,
+                capacity_notional=capacity,
+                capacity_quantity=max(float(capacity) / float(price), 0.0),
+                pre_lot_quantity=fill_quantity,
+            )
         fill_quantity = _quantize_nav_sell_quantity(
             fill_quantity, held_quantity=held_quantity, config=config
         )
+        if observation is not None:
+            observation["post_lot_quantity"] = fill_quantity
         fill = fill_quantity * float(price)
         if fill <= 1e-8:
+            if capacity <= 0:
+                finish("sizing", "zero_capacity")
+            elif observation is not None and observation["pre_lot_quantity"] <= 0:
+                finish("sizing", "zero_pre_lot_quantity")
+            elif fill_quantity <= 0:
+                finish("lot_quantization", "zero_after_lot_quantization")
+            else:
+                finish("sizing", "below_notional_threshold")
             continue
         remaining_before_notional = remaining_quantity * float(price)
         cost = _apply_nav_sell_fill(
@@ -621,7 +654,11 @@ def _execute_nav_sell_orders_for_day(
             fee_group_notionals=fee_group_notionals,
         )
         if cost is None:
+            finish("fee_or_commit", "fee_cash_not_committed")
             continue
+        if observation is not None:
+            observation.update(actual_fill_quantity=fill_quantity, filled_notional=fill)
+        finish("filled", "filled")
         traded_notional += fill
         transaction_cost = _add_breakdown(transaction_cost, cost)
     return float(traded_notional), transaction_cost

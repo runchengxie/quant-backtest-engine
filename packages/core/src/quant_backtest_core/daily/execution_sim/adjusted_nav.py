@@ -65,6 +65,7 @@ from .reporting import (
     _summarize_adjusted_nav,
 )
 from .results import ExecutionAdjustedNavResult
+from .sell_attempts import SellAttemptRecorder
 from .table_preparation import (
     _prepare_execution_tables,
     _prepare_long_only_execution_positions,
@@ -529,6 +530,7 @@ def _process_adjusted_nav_trade_day(
         fee_group_notionals=ledger.fee_group_notionals,
         market_rules=market_rules,
         t1_available=ledger.t1_available,
+        sell_attempts=ledger.sell_attempts,
     )
     ledger.cash = float(cash_box["cash"])
     if actions is not None:
@@ -562,6 +564,7 @@ def _process_adjusted_nav_trade_day(
 def _run_adjusted_nav_ledger(
     *,
     plan: _AdjustedNavPlan,
+    sell_attempts: SellAttemptRecorder | None = None,
     config: ExecutionSimConfig,
     trade_fee_model: TradeFeeModel | None,
     corporate_actions: _CorporateActionLedger | None = None,
@@ -581,6 +584,7 @@ def _run_adjusted_nav_ledger(
     position_metadata: tuple[str, str | None, str | None, str | None] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     ledger = _initial_adjusted_nav_ledger(config)
+    ledger.sell_attempts = sell_attempts
     ledger.corporate_actions = corporate_actions
     quote_sessions: dict[str, pd.Timestamp] = {}
     opening_values: dict[str, float] = {}
@@ -732,11 +736,20 @@ def simulate_execution_adjusted_nav(
     retain_daily_positions: bool = False,
     _partial_capital_profile: bool = False,
 ) -> ExecutionAdjustedNavResult:
+    if config.record_sell_attempts and (price_basis != "raw" or not config.enabled):
+        raise ValueError("record_sell_attempts requires enabled explicit raw adjusted-mode replay")
+    sell_attempts = SellAttemptRecorder() if config.record_sell_attempts else None
     if type(retain_daily_positions) is not bool:
         raise ValueError("retain_daily_positions must be bool")
 
     def empty_result(*args: Any, **kwargs: Any) -> ExecutionAdjustedNavResult:
         result = _empty_adjusted_nav_result(*args, **kwargs)
+        if sell_attempts is not None:
+            result = replace(
+                result,
+                sell_attempts=sell_attempts.frame(),
+                summary={**result.summary, "sell_attempt_diagnostics": sell_attempts.metadata()},
+            )
         return (
             replace(result, position_snapshots=pd.DataFrame(columns=POSITION_SNAPSHOT_COLUMNS))
             if retain_daily_positions
@@ -825,6 +838,7 @@ def simulate_execution_adjusted_nav(
     capital_rows: list[dict[str, Any]] | None = [] if _partial_capital_profile else None
     daily, orders, fills = _run_adjusted_nav_ledger(
         plan=plan,
+        sell_attempts=sell_attempts,
         config=config,
         trade_fee_model=trade_fee_model,
         corporate_actions=action_ledger,
@@ -860,6 +874,8 @@ def simulate_execution_adjusted_nav(
             ),
             "records": capital_rows,
         }
+    if sell_attempts is not None:
+        summary["sell_attempt_diagnostics"] = sell_attempts.metadata()
     action_frame, holdings = None, None
     if _planning_failure_policy != "raise":
         summary["planning_failures"] = {
@@ -876,6 +892,7 @@ def simulate_execution_adjusted_nav(
         action_frame, holdings = action_ledger.frames()
     return ExecutionAdjustedNavResult(
         summary=summary,
+        sell_attempts=sell_attempts.frame() if sell_attempts is not None else None,
         daily=daily,
         orders=orders,
         fills=fills,

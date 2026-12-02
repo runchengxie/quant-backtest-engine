@@ -452,3 +452,64 @@ decision-policy journal still records the proposed prior-session intent. Neither
 journal certifies complete valuation: missing marks and unknown interval returns
 remain unknown under the original coverage rules. Skipping does not restore an
 account from an exception context, supply a price or claim executable capacity.
+
+## Optional raw-share sell-attempt diagnostics
+
+For the in-process Python native daily owner, set
+`ExecutionSimConfig(record_sell_attempts=True)` with an enabled simulator,
+`mode="adjusted"` and explicit `price_basis="raw"`. Here **adjusted mode**
+means execution-adjusted account replay, not adjusted prices. Other modes,
+adjusted price basis and an implicit basis are unsupported with this option.
+The serialized `daily-input.v1` product config does not adopt this option.
+Existing market-rule admission restrictions still apply.
+
+The default is off: `result.sell_attempts is None`, with no new summary
+metadata. On returns a typed DataFrame, including a typed empty frame when
+there were no eligible sell-order visits, plus `summary.sell_attempt_diagnostics`.
+This is observational evidence; it changes no request, rounding, fee, fill,
+cash, position or valuation calculation. It does not certify historical causes,
+continuous valuation, calibrated impact or account completeness.
+
+The table schema is `daily.raw-sell-attempt.v1`:
+
+| Fields | Type and meaning |
+| --- | --- |
+| `schema_version`, `phase`, `side` | Text: schema, logical `native_sell_attempt` phase and `sell`; not observed intraday events |
+| `order_key`, `attempt_key`, `trade_date`, `attempt_ordinal`, `symbol` | Run-local order key; order/session/ordinal attempt key; ISO session date; uint32 ordinal; native symbol |
+| `outcome`, `stop_stage`, `reason_code` | `filled` or `not_filled`; actual branch stage and observed reason below |
+| `original_requested_quantity`, `original_requested_notional` | Native original request; quantity is null when the owner used a notional-only request |
+| `remaining_request_quantity`, `remaining_request_notional` | Native remaining request before the attempted mutation, when computed |
+| `pre_trade_shares`, `pre_trade_sellable_shares` | Native held and T+1-limited sellable quantities if the sizing stage was reached |
+| `capacity_notional`, `capacity_quantity`, `pre_lot_quantity`, `post_lot_quantity` | Existing capacity and min-request/capacity/sellable quantity, before and after the existing lot policy |
+| `observed_execution_price`, `actual_fill_quantity`, `filled_notional` | Native observed price and actual committed fill; a positive candidate is not a committed fill |
+| `reservation_status`, `reserved_shares` | Always `unsupported` and null: this path has no separate reservation contract |
+
+Numeric observations are float64 in the owner's existing raw-share/currency
+units, preserving binary64 values; they do not introduce another monetary or
+quantity ledger. Nonfinite or uncomputed observations are null. Actual fill
+quantity and notional are zero only for an observed normal no-commit outcome.
+Listing/limit/quote early exits leave later sizing fields null. Do not replace
+null with zero or infer reserved shares from held minus sellable shares.
+
+Reasons are `listing_not_tradable`, `limit_down_gate`,
+`missing_execution_price`, `zero_capacity`, `zero_pre_lot_quantity`,
+`zero_after_lot_quantization`, `below_notional_threshold`,
+`fee_cash_not_committed` and `filled`. Capacity folds several existing gates
+and liquidity constraints together: `zero_capacity` does not identify which
+one caused it, and no code asserts a broker/exchange rejection. A partial
+committed fill is `filled`; its residual is not a speculative failure reason.
+Completed orders filtered before the sell loop are not attempts.
+
+An order key reuses the existing native fee-order key components: formation,
+entry, side, symbol and start-session index. An attempt adds its actual session
+and within-order/session ordinal. These keys require an **outer run identity**;
+they are not globally unique or stable real-order identities across runs,
+accounts, versions or changed input ordering. The caller retains run/source,
+dependency and frozen-input hashes alongside the table, not in a new engine
+manifest or a second account ledger. Final order status is still a later summary,
+never a replacement for a same-session attempt record.
+
+Exceptions propagate unchanged. Trace persistence for an aborted run is not
+guaranteed; an absent failed-run trace does not prove no attempt occurred.
+The raw-share path does not gain the adjusted-price `suspended_last_quote`
+policy through diagnostics, nor does it gain cached-mark source dates or ages.
