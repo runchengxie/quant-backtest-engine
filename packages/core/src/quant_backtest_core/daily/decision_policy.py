@@ -39,6 +39,7 @@ class DailyDecisionObservation:
     sellable_shares: Mapping[str, float] | None = None
     receivables: Mapping[str, float] | None = None
     valuation: DailyCompletedValuation | None = None
+    corporate_actions_present: bool | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "shares", MappingProxyType(dict(self.shares)))
@@ -47,6 +48,7 @@ class DailyDecisionObservation:
 
 DAILY_DECISION_PROFILE = "local-asia-shanghai-regular-prior-close.v1"
 DAILY_DECISION_INTENTS_PROFILE = "local-asia-shanghai-regular-prior-close.v2"
+DAILY_PARTIAL_CAPITAL_PROFILE = "local-asia-shanghai-regular-prior-close.partial-capital.v1"
 
 
 DailyDecisionPolicy = Callable[

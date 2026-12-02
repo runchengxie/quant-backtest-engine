@@ -28,6 +28,21 @@ class Rebalance:
 
 
 @dataclass(frozen=True, slots=True)
+class PartialCapitalRebalance:
+    weights: Mapping[str, float]
+    excluded_capital_symbols: frozenset[str]
+    no_order_symbols: frozenset[str]
+
+    def __post_init__(self) -> None:
+        frozen = Rebalance(self.weights, self.no_order_symbols)
+        object.__setattr__(self, "weights", frozen.weights)
+        object.__setattr__(self, "no_order_symbols", frozen.no_order_symbols)
+        object.__setattr__(
+            self, "excluded_capital_symbols", frozenset(self.excluded_capital_symbols)
+        )
+
+
+@dataclass(frozen=True, slots=True)
 class DailyMarkEvidence:
     quantity: float
     stock_right_quantity: float
