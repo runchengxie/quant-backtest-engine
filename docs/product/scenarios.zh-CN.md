@@ -2,6 +2,64 @@
 
 [English](scenarios.md)
 
+## 多决策时点的独立路径
+
+每条路径需要根据实际账户反馈持续重算决策时，使用 `run_session_scenarios`。
+原有 `run_scenarios` 仍保留单次预测切点契约。两个入口都复用现有分钟财务所有者。
+
+```python
+from quant_backtest_core.scenarios import MarketPolicy, MarketView, run_session_scenarios
+
+# make_policy(identity: ScenarioIdentity) -> MarketPolicy
+attempts = run_session_scenarios(cases, context=context, policy_factory=make_policy)
+```
+
+工厂只收到场景身份，每次必须返回新的策略实例。`MarketPolicy` 与本地 Session
+策略一样声明 `policy_id`、`version`、`state_schema`，实现 `state()`、
+`restore_state(state)`，但决策方法为
+`decide(observation, market) -> Mapping[str, str]`。
+策略身份必须匹配 manifest 中显式、空配置的 policy 引用。
+在工厂中初始化策略状态和随机流；seed 仍是调用方管理的来源标识。
+重复返回同一实例会使后一个场景失败，包括前一个场景已经失败的情况。
+工厂还须避免共享可变子对象；实例身份检查无法发现这类共享或外部全局变量。
+建议为每个场景单独创建并设定随机生成器的种子。
+
+分钟 targets 只声明决策、入场时间和标的范围，weight 必须是零占位值。
+每个决策时点重新计算的权重会替代占位值。首版要求每行显式声明
+`information_time == decision_time`，同一决策时点只能对应一个入场时点；
+同一决策和入场时点可以有多个标的。滞后的信息切点、非零占位权重、fixed 模式、
+forecast/risk 产物、非分钟后端以及非空策略配置都会被明确拒绝。
+原有分钟时序、账户、日历和执行约束继续生效。
+
+`market` 是不可变的 `MarketView(as_of_ns, bars)`，只含
+`time <= as_of_ns` 的完整行情行，按 UTC 收盘时点和标的排序，包含恰好在切点收盘的行。
+这里采用声明的 `synthetic-bar-close-convention.v1`，不代表真实供应商的数据到达时间。
+金额和时钟仍为字符串。策略不会通过此接口收到未来 manifest、日历、事件带或源文件引用，
+`observation.account` 也不含 `proposed_weights`；观察和行情行均递归不可变。
+账户估值沿用分钟所有者的事件顺序，其标记价可能早于决策时刻收盘的 bar；行情视图则包含
+该根已经收盘的 bar。没有新增估值或现金账本。
+
+`observation` 包含该路径已经送达的账户状态和待处理报告。部分成交、费用、冲击、
+公司行为和报告延迟因此会影响后续决策。原有未完成订单和报告门控继续生效：
+阻塞时仍可能调用策略，但其返回权重无法绕过门控；门控前仍按所有者规则检查权重范围与组合权重总和。
+策略状态会随调用推进，因此应检查 reports。
+
+所有场景输入均在调用工厂前完成快照。保留原始产物字节，并在执行前后检查可观察到的修改。
+每次尝试有独立输出目录、财务所有者和 `scenario-session-composition.v1` 回执。
+回执保留原始和执行 manifest 及哈希、来源快照、可检查时的策略源码、初始状态、
+各次决策的行情哈希、行数、账户观察、返回权重及其哈希、策略状态哈希和门控是否阻塞。
+执行 manifest 只保留零权重时间表，实际决策记录在回执和所有者结果中。
+所有者结果中的产物引用相对于该场景的 `execution/` 目录；回执和保存的 checkpoint
+引用相对于外层输出根目录。失败路径保留原始错误和最后一次成功的 checkpoint；
+普通错误不会阻止后续路径，取消操作则直接向上传播。
+
+重跑时使用新的输出根目录，不覆盖已有证据。Checkpoint 绑定精确的 Session 输入和策略。
+其中嵌套的 `scenario-market-policy-state.v1` 状态绑定捕获的实际策略类型、源码身份及其状态，
+不只绑定适配器实现；
+此接口不支持将其恢复到修改后的未来行情，也未实现反事实分支。
+工厂与策略仍是受信任的本地代码：接口截断和不可变性不构成沙箱，也无法证明代码没有隐藏的
+前视依赖。合成路径是依赖生成假设的敏感性实验，不是独立、经过校准的市场样本。
+
 Core 0.2.0 可将受信任的本地回调输出转为 `python.minute` 实际使用的目标仓位。
 请显式安装 `[scenario]`。B 阶段源码与 wheel 仍须完成整体审查和合并后，消费者才能切换；
 发布身份需同时核对已合并源码与实际产物。
