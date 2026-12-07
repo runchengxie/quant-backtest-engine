@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import hashlib
 from collections.abc import Callable, Sequence
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,7 @@ from quant_backtest_engine.product import (
 from ..artifacts import json_bytes, resolve_local, write_new
 from ..backends.protocol import BackendContext
 from ..sessions.minute import MinuteFinancialSession
-from .causal import CausalPolicy, MarketPolicy
+from .causal import CausalPolicy, MarketPolicy, _validate_schedule
 from .contracts import FAMILIES, ScenarioAttempt, ScenarioCase, decode, digest, plain
 from .runner import _callback_source, _no_alias, _read, _verify_captured
 
@@ -59,16 +58,7 @@ def _snapshot(case: ScenarioCase, root: Path) -> dict[str, Any]:
             wire["tapes"][name] = capture(tape, "/tapes/" + name)
     wire["scenario"] = None
     parse_manifest(wire)
-    schedule: dict[str, str] = {}
-    for row in wire["inline_inputs"]["targets"]:
-        decision = row["decision_time"]
-        if row.get("information_time") != decision:
-            raise ValueError("session scenario information_time must equal decision_time")
-        if Decimal(row["weight"]) != 0:
-            raise ValueError("session scenario schedules require zero placeholder weights")
-        if decision in schedule and schedule[decision] != row["entry_time"]:
-            raise ValueError("session scenarios require one entry per decision clock")
-        schedule[decision] = row["entry_time"]
+    _validate_schedule(wire["inline_inputs"]["targets"])
     return {"executed": wire, "captured": captured}
 
 

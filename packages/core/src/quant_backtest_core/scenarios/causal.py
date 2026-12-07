@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from importlib import import_module
 from typing import Any, Protocol
 
-from quant_backtest_engine.product import JsonValue
+from quant_backtest_engine.product import JsonValue, ProductManifest
 from quant_backtest_engine.product.validation import _decimal, _ns
 
-from ..sessions.protocol import SessionObservation, freeze
+from ..backends.protocol import BackendContext
+from ..sessions.protocol import LocalPolicy, SessionObservation, freeze
 from .contracts import digest, plain
 
 
@@ -42,6 +44,39 @@ class MarketPolicy(Protocol):
     def decide(self, observation: SessionObservation, market: MarketView) -> Mapping[str, str]: ...
     def state(self) -> JsonValue: ...
     def restore_state(self, state: JsonValue) -> None: ...
+
+
+def _validate_schedule(rows: Sequence[Mapping[str, Any]]) -> None:
+    schedule: dict[str, str] = {}
+    for row in rows:
+        decision = row["decision_time"]
+        if row.get("information_time") != decision:
+            raise ValueError("session scenario information_time must equal decision_time")
+        if Decimal(row["weight"]) != 0:
+            raise ValueError("session scenario schedules require zero placeholder weights")
+        if decision in schedule and schedule[decision] != row["entry_time"]:
+            raise ValueError("session scenarios require one entry per decision clock")
+        schedule[decision] = row["entry_time"]
+
+
+def market_session_policy(
+    manifest: ProductManifest, *, context: BackendContext, policy: MarketPolicy
+) -> LocalPolicy:
+    """Adapt a fresh market policy for ordinary open/step/checkpoint/fork sessions.
+
+    The raw minute manifest must use the causal zero-weight schedule profile.
+    Construct a fresh underlying policy and adapter for each independent session.
+    """
+    from ..backends.minute import prepare
+    from .runner import _callback_source
+
+    _, inputs, _ = prepare(manifest, context)
+    wire = inputs["loaded"]
+    if wire["policy"] is None or wire["policy"]["config"]:
+        raise ValueError("market session policy requires an empty-config policy reference")
+    _validate_schedule(wire["inline_inputs"]["targets"])
+    source, _, _ = _callback_source(policy)  # type: ignore[arg-type]
+    return CausalPolicy(policy, wire["inline_inputs"]["bars"], source)
 
 
 class CausalPolicy:

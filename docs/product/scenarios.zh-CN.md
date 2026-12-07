@@ -2,6 +2,9 @@
 
 [English](scenarios.md)
 
+行情、执行条件与策略的完整矩阵、共享随机流及失败感知统计，见[配对实验](experiments.zh-CN.md)。
+分步运行与受限未来行情分支，见[checkpoint 分支](branching.zh-CN.md)。
+
 ## 多决策时点的独立路径
 
 每条路径需要根据实际账户反馈持续重算决策时，使用 `run_session_scenarios`。

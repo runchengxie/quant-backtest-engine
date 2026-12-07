@@ -102,5 +102,9 @@
   "product/daily-position-snapshots/": "Daily position snapshots",
   "product/daily-position-snapshots.zh-CN/": "日频持仓快照",
   "product/partial-capital/": "Explicit partial capital",
-  "product/partial-capital.zh-CN/": "显式部分资本调仓"
+  "product/partial-capital.zh-CN/": "显式部分资本调仓",
+  "product/experiments/": "Paired path experiments",
+  "product/experiments.zh-CN/": "配对路径实验",
+  "product/branching/": "Restricted checkpoint branches",
+  "product/branching.zh-CN/": "受限检查点分支"
 }

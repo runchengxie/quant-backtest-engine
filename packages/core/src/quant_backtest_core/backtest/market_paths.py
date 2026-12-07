@@ -40,12 +40,15 @@ class MarketPathSpec:
     block_length: int
     seed: int
     missing_policy: str = "reject"
+    method: str = "moving"
 
     def __post_init__(self):
         if type(self.block_length) is not int or self.block_length <= 0:
             raise ValueError("block_length must be a positive integer")
         if type(self.seed) is not int:
             raise ValueError("seed must be an integer")
+        if self.method not in ("moving", "circular", "stationary"):
+            raise ValueError("method must be moving, circular or stationary")
         if self.missing_policy != "reject":
             raise ValueError("only missing_policy='reject' is supported")
 
@@ -124,7 +127,7 @@ def fit_market_paths(
     times = tuple(sorted(allowed.time.unique()))
     if len(allowed) != len(times) * len(symbols):
         raise ValueError("balanced panel required; missing observations are not imputed")
-    if len(times) <= spec.block_length:
+    if len(times) < 2 or (spec.method == "moving" and len(times) <= spec.block_length):
         raise ValueError("not enough return observations for block_length")
     allowed = allowed.sort_values(["time", "symbol"])
     values = []
@@ -140,8 +143,14 @@ def fit_market_paths(
     )
     source_times = tuple(time.isoformat() for time in times)
     source_hash = _digest([symbols, source_times, bars])
-    model_hash = _digest([_VERSION, source_hash, cutoff.isoformat(), asdict(spec), _UNITS, symbols])
-    return FrozenPathModel(spec, cutoff, symbols, source_times, bars, source_hash, model_hash)
+    version = f"common-{spec.method}-block.v1"
+    specification = asdict(spec)
+    if spec.method == "moving":
+        del specification["method"]  # Preserve the historical v1 identity.
+    model_hash = _digest([version, source_hash, cutoff.isoformat(), specification, _UNITS, symbols])
+    return FrozenPathModel(
+        spec, cutoff, symbols, source_times, bars, source_hash, model_hash, version
+    )
 
 
 def _generate_one(
@@ -156,6 +165,8 @@ def _generate_one(
     rows = []
     block_length = model.spec.block_length
     possible_starts = len(model.bars) - block_length
+    source_index = 0
+    block_start_ordinal = 0
     for ordinal, time in enumerate(clocks):
         block_number, offset = divmod(ordinal, block_length)
         key = [
@@ -165,9 +176,29 @@ def _generate_one(
             scenario_id,
             block_number,
         ]
-        start = int(_digest(key), 16) % possible_starts + 1
-        source_index = start + offset
-        block_id = _digest([*key, start])
+        source_wrap = False
+        if model.spec.method == "moving":
+            start = int(_digest(key), 16) % possible_starts + 1
+            source_index = start + offset
+            block_id = _digest([*key, start])
+        elif model.spec.method == "circular":
+            start = int(_digest(key), 16) % (len(model.bars) - 1) + 1
+            source_index = (start - 1 + offset) % (len(model.bars) - 1) + 1
+            source_wrap = offset > 0 and source_index == 1
+            block_id = _digest([*key, start])
+        else:
+            # Independent ordinal-keyed Bernoulli restarts give geometric blocks.
+            # Comparing integers avoids a platform-specific RNG or float conversion.
+            key[-1] = ordinal
+            restart = ordinal == 0 or int(_digest([*key, "restart"]), 16) * block_length < 2**256
+            if restart:
+                block_start_ordinal = ordinal
+                source_index = int(_digest([*key, "start"]), 16) % (len(model.bars) - 1) + 1
+                block_id = _digest([*key, source_index])
+            else:
+                source_index = source_index % (len(model.bars) - 1) + 1
+                source_wrap = source_index == 1
+            offset = ordinal - block_start_ordinal
         for asset, symbol in enumerate(model.symbols):
             sampled = model.bars[source_index][asset]
             scale = previous[asset] / model.bars[source_index - 1][asset][3]
@@ -188,6 +219,9 @@ def _generate_one(
                     block_boundary=offset == 0,
                 )
             )
+        if model.spec.method != "moving":
+            for row in rows[-len(model.symbols) :]:
+                row["source_wrap"] = source_wrap
     frame = pd.DataFrame(rows)
     frame.attrs = {
         "synthetic": True,
@@ -209,6 +243,18 @@ def _generate_one(
         "initial_prices": anchors,
         "clock_semantics": "time is availability; source_time is sampled training availability",
     }
+    if model.spec.method != "moving":
+        frame.attrs.update(
+            method=model.spec.method,
+            scope=f"conditional_{model.spec.method}_block_return_liquidity",
+            continuity="source adjacency within blocks except circular wraps; lost at restarts",
+            block_length_semantics="geometric_mean"
+            if model.spec.method == "stationary"
+            else "fixed",
+            source_wrap_semantics="true only for continuation from last return to first; not a restart",
+            block_boundary_semantics="first output or sampled block restart; wraps do not start blocks",
+            return_anchor_semantics="every sampled index i uses source close i-1, including wraps",
+        )
     return frame
 
 

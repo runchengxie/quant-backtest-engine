@@ -159,7 +159,11 @@
     "product/daily-position-snapshots/index.html",
     "product/daily-position-snapshots.zh-CN/index.html",
     "product/partial-capital/index.html",
-    "product/partial-capital.zh-CN/index.html"
+    "product/partial-capital.zh-CN/index.html",
+    "product/experiments/index.html",
+    "product/experiments.zh-CN/index.html",
+    "product/branching/index.html",
+    "product/branching.zh-CN/index.html"
   ],
   "mkdocs_html": [
     "404.html",
@@ -401,7 +405,11 @@
     "product/daily-position-snapshots/index.html",
     "product/daily-position-snapshots.zh-CN/index.html",
     "product/partial-capital/index.html",
-    "product/partial-capital.zh-CN/index.html"
+    "product/partial-capital.zh-CN/index.html",
+    "product/experiments/index.html",
+    "product/experiments.zh-CN/index.html",
+    "product/branching/index.html",
+    "product/branching.zh-CN/index.html"
   ],
   "astro_asset_files": [
     ".nojekyll",

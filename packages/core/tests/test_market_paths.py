@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0; see packages/core/licenses/quant-platform-Apache-2.0.txt.
 """Synthetic hand cases for dependent return/liquidity resampling."""
 
+import hashlib
+import json
 import math
 from dataclasses import FrozenInstanceError
 
@@ -293,3 +295,69 @@ def test_model_cutoff_seed_and_consumed_source_mutation_change_digest(panel):
     assert consumed.source_hash != original.source_hash
     assert generate(original)["one"].event_id.tolist() != generate(seed)["one"].event_id.tolist()
     assert generate(original)["one"].event_id.tolist() != generate(cutoff)["one"].event_id.tolist()
+
+
+@pytest.mark.parametrize("method", ["circular", "stationary"])
+def test_alternative_blocks_use_source_return_pairs_and_common_draws(panel, method):
+    model = fit_market_paths(panel, CUTOFF, MarketPathSpec(2, 7, method=method))
+    calendar = pd.date_range("2026-02-01", periods=80, tz="UTC")
+    path = generate(model, calendar)["one"]
+    a = path[path.symbol == "A"].reset_index(drop=True)
+    b = path[path.symbol == "B"].reset_index(drop=True)
+    assert a.source_time.tolist() == b.source_time.tolist()
+    assert a.close.tolist() == pytest.approx((b.close / 2).tolist())
+    previous = 100.0
+    for row in a.itertuples():
+        expected_return = 1.1 if row.source_time == panel.time.iloc[2] else 0.8
+        assert row.close / previous == pytest.approx(expected_return)
+        assert row.volume == (100 if expected_return == 1.1 else 0)
+        previous = row.close
+    assert a.source_wrap.any()
+    if method == "circular":
+        assert a.block_offset.tolist() == [0, 1] * 40
+    else:
+        assert a.block_offset.max() > 1
+        assert any(ordinal % 2 for ordinal in a.index[a.block_boundary])
+    pd.testing.assert_frame_equal(
+        path.iloc[:8].reset_index(drop=True), generate(model, calendar[:4], ("two", "one"))["one"]
+    )
+    assert model.generator_version == f"common-{method}-block.v1"
+
+
+def test_moving_explicit_method_preserves_legacy_model_identity(panel):
+    implicit = fitted(panel)
+    explicit = fit_market_paths(panel, CUTOFF, MarketPathSpec(2, 7, method="moving"))
+    assert explicit.model_hash == implicit.model_hash
+    pd.testing.assert_frame_equal(generate(implicit)["one"], generate(explicit)["one"])
+
+
+def test_stationary_length_one_restarts_every_observation(panel):
+    model = fit_market_paths(panel, CUTOFF, MarketPathSpec(1, 7, method="stationary"))
+    path = generate(model)["one"]
+    assert path.block_boundary.all()
+    assert (path.block_offset == 0).all()
+    with pytest.raises(ValueError, match="method"):
+        MarketPathSpec(1, 7, method="unknown")
+
+
+@pytest.mark.parametrize("method", ["circular", "stationary"])
+def test_wrapping_methods_allow_blocks_longer_than_source(panel, method):
+    model = fit_market_paths(panel, CUTOFF, MarketPathSpec(20, 7, method=method))
+    path = generate(model, pd.date_range("2026-02-01", periods=40, tz="UTC"))["one"]
+    assert path.source_wrap.any()
+    assert not path.loc[path.source_wrap, "block_boundary"].any()
+
+
+def test_original_v1_model_rows_and_attributes_remain_byte_compatible(panel):
+    # Captured from the installed, unchanged f7a1372 core, not this source overlay.
+    model = fitted(panel)
+    path = generate(model)["one"]
+    assert model.model_hash == "40473a85e0b33a243a886a8e50a24d7b11a8cd58bc96b5ca24df9a50acc6a631"
+    assert (
+        hashlib.sha256(path.to_json(date_format="iso").encode()).hexdigest()
+        == "82226d5b0bfb4ba1180600977f00963a5284451df52c7fb5b12391dcabaf7830"
+    )
+    assert (
+        hashlib.sha256(json.dumps(path.attrs, sort_keys=True).encode()).hexdigest()
+        == "646796bb97aee735b16a0de6c0a8dd342957190c972640ccdf946a330da8b587"
+    )

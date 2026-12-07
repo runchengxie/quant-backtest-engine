@@ -27,6 +27,7 @@ CAPABILITIES = (
     "session_ledger",
     "checkpoint",
     "restore",
+    "future_bar_fork",
     "corporate_actions",
     "capital_flows",
     "valuation_events",
@@ -223,6 +224,7 @@ class MinuteBackend:
                 "Raw CNY explicit synthetic calendar; no inferred external data",
                 "Fixed target-weights.v1 or trusted LocalPolicy object",
                 "Checkpoint restore requires exact installed source and dependency identities",
+                "future_bar_fork is local-only with unchanged history, topology, settings, tapes and policy initial identity",
             ),
         )
 
