@@ -2,6 +2,80 @@
 
 [简体中文](scenarios.zh-CN.md)
 
+## Multi-decision causal sessions
+
+Use `run_session_scenarios` when each path must recompute decisions from its own
+account feedback. The older `run_scenarios` composer below retains its single-cut
+contract. Both use the existing minute financial owner.
+
+```python
+from quant_backtest_core.scenarios import MarketPolicy, MarketView, run_session_scenarios
+
+# make_policy(identity: ScenarioIdentity) -> MarketPolicy
+attempts = run_session_scenarios(cases, context=context, policy_factory=make_policy)
+```
+
+Each factory call receives only the scenario identity and must return a fresh
+policy object. A `MarketPolicy` declares `policy_id`, `version`, `state_schema`,
+`state()` and `restore_state(state)` like a local session policy, but implements
+`decide(observation, market) -> Mapping[str, str]`. Its identity must match the
+manifest's explicit empty-config policy reference. Initialize policy state and
+random streams in the factory; seeds remain caller-managed lineage identifiers.
+Reusing the same instance fails the later case, including after an earlier failure.
+Factories must also avoid shared mutable subobjects; the identity check cannot
+detect those or external globals. Prefer independently seeded generators per case.
+
+The minute target rows declare the decision/entry schedule and asset universe,
+with zero placeholder weights. Recomputed weights replace the placeholders at
+each scheduled decision. This initial profile requires explicit
+`information_time == decision_time` on every row and one entry time per decision
+clock. Multi-asset rows at the same decision/entry are supported. Lagged information
+cuts, nonzero placeholders, fixed mode, forecast/risk artifacts, non-minute
+backends and nonempty policy configuration fail explicitly. All existing minute
+timing, account, calendar and execution constraints still apply.
+
+`market` is an immutable `MarketView(as_of_ns, bars)` containing only complete
+rows with `time <= as_of_ns`, sorted by UTC close clock then symbol. Exactly-at-cut
+bars are included. This uses the declared `synthetic-bar-close-convention.v1`;
+it does not establish real vendor arrival times. Monetary values and clocks remain
+strings. No future manifest, calendar, tapes or source artifact references are
+passed to the policy, and `observation.account` omits `proposed_weights`.
+Observations and rows are recursively immutable. Account marks follow the existing
+minute owner's event ordering and can precede the bar closing at the decision
+clock; the market prefix includes that completed bar. No second valuation or
+cash ledger is introduced.
+
+`observation` contains that path's delivered account state and pending reports.
+Partial fills, fees, impact, corporate actions and report delays therefore affect
+later decisions. The existing pending-order/report gate remains authoritative:
+the policy may be called while blocked, but its returned weights cannot bypass
+the gate. Returned weights still undergo the owner's range and portfolio-sum
+validation before that gate. Policy state advances on those calls, so policies
+should inspect reports.
+
+All case inputs are snapshotted before factories run. Original artifact bytes are
+retained and checked for observed mutation before and after execution. Each attempt
+has its own output namespace, financial owner and `scenario-session-composition.v1`
+receipt. The receipt records original/executed manifests and hashes, source
+snapshots, policy source (when inspectable), initial state, decision market hashes,
+bar counts, account observations, returned weight hashes, policy-state hashes and
+whether the pending gate blocked the decision. The executed manifest retains only
+the zero-weight schedule; actual decisions live in the receipt and owner result.
+Owner result artifact references are relative to that case's `execution/` directory;
+the composition and saved-checkpoint references are relative to the outer output
+root. A failed path retains its original error and latest successful checkpoint,
+and ordinary failures do not stop later paths. Cancellation propagates.
+
+Use a fresh output root for reruns; existing evidence is never overwritten.
+Checkpoints bind the exact session inputs and policy.
+The nested `scenario-market-policy-state.v1` checkpoint state binds the captured
+underlying policy type/source identity as well as its state, rather than only the
+adapter implementation. This API does not restore
+them onto changed future data or implement counterfactual branching. Policies and
+factories are trusted local code: immutable, truncated API inputs are not a sandbox
+or proof against hidden look-ahead. Synthetic paths are assumption-dependent
+sensitivities, not independent calibrated market samples.
+
 Core 0.2.0 composes trusted local scenario callbacks into actual `python.minute`
 targets. Install the explicit `[scenario]` extra. Provider B source and wheels
 require whole-provider review and integration before consumer cutover; the version
