@@ -3,6 +3,7 @@
 from quant_backtest_engine.product import ProductManifest
 
 from ..backends.protocol import BackendContext
+from .branching import BranchedSession, BranchReceipt, fork_session
 from .protocol import FinancialSession, LocalPolicy, SessionObservation
 
 
@@ -38,4 +39,7 @@ __all__ = [
     "SessionObservation",
     "open_session",
     "restore_session",
+    "BranchReceipt",
+    "BranchedSession",
+    "fork_session",
 ]

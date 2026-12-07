@@ -106,6 +106,8 @@ Deterministic LOB matching/replay is implemented in provider B source, pending m
 | `run_manifest`, `rust.nautilus.sessions` | Native session ledger, configured T+1, buy lots, quote permissions/liquidity | No scenario, forecast/risk, Python policy or checkpoints |
 | `run_manifest` / `open_session`, `python.minute` | Declared minute capabilities and exact recovery | Raw runner rejects scenario/forecast/risk transformations |
 | `run_scenarios`, `scenario-minute-targets.v1` | External typed target projection into independent minute owners | One availability/decision cut, null risk, exact target-weights policy; trusted callback, declared synthetic availability |
+| `run_experiment` / `run_session_scenarios` | Full factorial sensitivities and causal multi-decision minute policies | Fresh trusted policies, synthetic bar-close inputs; no calibrated probability claim |
+| Local `fork_session`, `python.minute` | `future_bar_fork`: unchanged past/state with modified future bar values | Identical event topology, settings, tapes and policy initial identity; ordinary restore stays exact-input |
 | Planning/cost/market-path/microstructure leaf APIs | Their individually documented scope | No union-of-leaves capability claim for any raw backend |
 | `python.daily` | Source implemented; release pending | `[daily]`; explicit CNY/Shanghai targets, calendars and units; no restore |
 

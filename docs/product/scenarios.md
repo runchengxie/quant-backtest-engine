@@ -2,6 +2,10 @@
 
 [简体中文](scenarios.zh-CN.md)
 
+For full market/execution/policy matrices, shared random streams and failure-aware
+statistics, see [paired experiments](experiments.md). For stepping and restricted
+future-market forks, see [checkpoint branches](branching.md).
+
 ## Multi-decision causal sessions
 
 Use `run_session_scenarios` when each path must recompute decisions from its own

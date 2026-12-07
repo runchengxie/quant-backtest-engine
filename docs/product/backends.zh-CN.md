@@ -2,6 +2,10 @@
 
 [English](backends.md)
 
+多时点因果策略与完整矩阵见[配对实验](experiments.zh-CN.md)。分钟后端的本地
+`future_bar_fork` 能力见[受限分支](branching.zh-CN.md)：只允许修改未来行情值，
+历史、事件时序、配置、金融事件带和策略初始身份必须保持一致；普通 restore 仍绑定精确输入。
+
 新事件接口使用 `rust.nautilus.depth`，覆盖单证券多档盘口和账户反馈。输入、时钟与验收范围见[原生事件级深度回放](execution-fidelity.zh-CN.md#native-event-depth-profile)。原有会话命令沿用原行为。
 
 

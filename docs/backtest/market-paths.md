@@ -54,7 +54,8 @@ are rejected. Invalid evidence is never clipped or filled.
 
 `missing_policy="reject"` is the only supported policy. Each fitted clock must
 have exactly one row for every canonical sorted symbol. Duplicate symbol clocks,
-unbalanced panels and fewer than `block_length + 1` training clocks fail.
+unbalanced panels fail. Moving blocks require at least `block_length + 1`
+training clocks; circular and stationary blocks require at least two.
 The first clock is a preceding-close anchor, not a sampled return observation.
 
 `FrozenPathModel` contains immutable nested tuples and a frozen specification,
@@ -169,3 +170,63 @@ into another financial owner. See [source notices](../third-party-notices.md).
 ## Execute independent target scenarios
 
 The [scenario runner](../product/scenarios.md) consumes external execution-ready target artifacts through a fixed minute profile. It preserves explicit tradability, limits, calendars and tapes; a generated path does not supply these missing semantics automatically. Fixed and recomputed modes are explicit. Bar-close availability is a declared synthetic convention, base/transformation hashes are declared lineage, and repeated paths are not independent observations.
+
+
+## Circular and stationary common blocks
+
+Set `MarketPathSpec(block_length=20, seed=7, method="circular")` or
+`method="stationary"` to select an alternative. The default `method="moving"`
+retains the exact `common-moving-block.v1` model hashes, generated rows and
+attributes. The specification dataclass adds the `method` field; the moving
+model's canonical hash payload omits it for compatibility. Alternatives have
+separate versions `common-circular-block.v1` and `common-stationary-block.v1`
+and include their method in the model identity.
+
+Circular blocks choose a uniform start among return observations `1..n`, keep a
+fixed observation count, and wrap from `n` to `1`. The anchor at index `0` is
+never sampled. Stationary blocks restart at each output observation with
+probability `1 / block_length`; their geometric block length has that mean,
+including the mandatory first start. Continuing blocks advance circularly.
+Restart and start keys use the output ordinal, model, seed and scenario, so
+calendar extension and scenario batching/order preserve prefixes. All methods
+share each draw across assets and sample prices and liquidity jointly.
+Alternative blocks can exceed the number of source returns.
+
+A wrapped observation at source index `1` always divides its sampled prices by
+source close `0`, never by the final source close. This retains each sampled
+return and its liquidity pairing without inventing a last-to-first price
+return. `block_boundary` marks a new block (including the first output), and
+`block_offset` counts observations since that start. Alternative outputs add
+`source_wrap`, true only when a continuing block advances from the last return
+to the first. A wrap is not a new block, and an independently drawn restart at
+the first return is not a wrap. Attributes state these semantics and whether
+`block_length` is fixed or a geometric mean. Wraps and restarts break source
+time continuity. These choices preserve local sampled dependence, not all
+long-horizon or regime behavior.
+
+## Descriptive dependence diagnostics
+
+```python
+from quant_backtest_core.backtest.path_diagnostics import compare_path_diagnostics
+report = compare_path_diagnostics(model, paths["illustration-1"], lags=(1, 2))
+```
+
+The report compares the frozen source and generated path: per-asset simple
+return and absolute-return lag correlations, cross-asset return correlations,
+and return/absolute-return correlations with raw volume and nominal amount.
+Lags count observations. Every Pearson correlation records its paired sample
+count; fewer than two pairs produce `value=None` with
+`status="insufficient_observations"`, and constant inputs produce
+`status="constant_series"`. Source statistics exclude its anchor. Generated
+statistics include the first return using declared `initial_prices`. Amount
+scales with generated prices, so even identical source draws need not retain
+its correlation. Keep source/model/generation identity, fit cutoff and both
+sample intervals with the report. Missing identities, unaligned bars or
+invalid numerical inputs fail explicitly.
+
+These are descriptive sample comparisons, with no fitted parameters,
+acceptance thresholds, empirical calibration, probability interpretation or
+held-out validation claim. The generated interval must follow the fit cutoff;
+it is synthetic rather than an observed holdout. An external observed holdout
+must be chronologically separated from fitting and any parameter selection.
+Engine neither trains nor selects a model and adds no financial ledger.
