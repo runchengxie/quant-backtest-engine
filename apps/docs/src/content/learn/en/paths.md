@@ -4,7 +4,7 @@ How do execution conditions change accounts with the same starting point?
 
 <h2 id="product-try">Try it</h2>
 
-Choose Same market, 10% participation and enable Same market, 50% participation in Independent account comparison. Step to Account result and compare cash and shares. Then inspect External price rises and Retain actual holdings after feedback, checking the changed condition each time.
+Jump to the first recorded difference. At the second snapshot the 50% account holds 500 shares and the 10% account holds 100. The extra 400 shares correspond to 4,000 yuan less cash. Expand all four accounts to compare a price change or a different decision rule.
 
 <h2 id="product-read">Read the result</h2>
 

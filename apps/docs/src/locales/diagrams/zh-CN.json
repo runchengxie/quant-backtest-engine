@@ -39,5 +39,8 @@
   "unit.synthetic": "合成金额单位",
   "unit.variance": "基点²",
   "time.trial": "第 {value} 组",
-  "paths.scale": "持股数使用 0 至 {maximum} 的共同刻度。连线连接整段回放中的观察记录。"
+  "paths.scale": "持仓刻度为 0 至 {maximum} 股。圆点表示账户快照，竖线标出所选时刻。",
+  "paths.first": "首次记录到持仓或现金差异",
+  "paths.pair": "只看对比账户",
+  "paths.all": "展开四个账户"
 }

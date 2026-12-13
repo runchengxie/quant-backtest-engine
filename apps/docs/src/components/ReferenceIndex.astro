@@ -1,0 +1,36 @@
+---
+import {base} from '../lib/routes';
+import {editorial} from '../lib/editorial';
+import routes from '../../../../docs/site/locale-routes.json';
+import labels from '../../../../docs/site/reference-labels.json';
+
+const {locale}=Astro.props;
+const e=editorial(locale);
+const groups = [
+  ['start', /^(quickstart|tutorial|product\/installation|python-client|capabilities|backtesting-explained)\//],
+  ['paths', /^(product\/(experiments|scenarios|branching)|backtest\/(market-paths|account-feedback))\//],
+  ['trade', /^(execution|guides|microstructure|sessions|dated-execution-fees|product\/execution-fidelity)\//],
+  ['account', /^(backtest|concepts|corporate-action-ledger|sizing|product\/(daily-position-snapshots|partial-capital))\//],
+  ['engine', /.*/],
+] as const;
+const pages = Object.entries(routes.pairs)
+  .filter(([en]) => en && !/^(learn|lab)\//.test(en) && en !== 'reference/')
+  .map(([en,zh]) => ({
+    group: groups.find(([,pattern]) => pattern.test(en))![0],
+    path: locale === 'zh-CN' ? zh : en,
+  }));
+---
+<div class="reference-groups">
+  {groups.map(([key]) => <section>
+    <h2>{e['index.'+key]}</h2>
+    <ul>{pages.filter(page => page.group === key).map(({path}) =>
+      <li><a href={base+path}>{(labels as Record<string,string>)[path] ?? path}</a></li>)}</ul>
+  </section>)}
+</div>
+<style>
+  .reference-groups {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr));gap:2rem}
+  section {border-top:1px solid var(--ink)}
+  h2 {font-size:1.15rem;margin:1rem 0}
+  ul {list-style:none;margin:0;padding:0}
+  a {display:block;padding:.45rem 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+</style>

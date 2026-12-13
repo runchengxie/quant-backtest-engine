@@ -1,7 +1,7 @@
 {
   "home.eyebrow": "Quant Backtest Engine",
-  "home.title": "Backtesting framework mechanisms",
-  "home.intro": "Inspect how portfolio decisions interact with actual execution. Each mechanism links to an interactive example and its implementation scope. Examples use synthetic data with explicit assumptions.",
+  "home.title": "From target positions to actual fills",
+  "home.intro": "Follow an order through a synthetic market. See how a partial fill changes available cash and the next decision.",
   "home.reference": "Read the technical reference",
   "home.chapters": "Core backtesting mechanisms",
   "home.explore": "Open experiment",
@@ -23,7 +23,7 @@
   "lots.question": "Which whole-share portfolios fit the budget?",
   "lots.summary": "Check 16 share pairs and see how minimum fees change feasibility.",
   "paths.question": "How do execution conditions change the account?",
-  "paths.summary": "Compare four separate accounts under deterministic assumptions with no assigned probabilities.",
+  "paths.summary": "At 50% participation the account ends with 800 more shares and 8,000 yuan less cash than at 10%. Find the first recorded difference.",
   "selection.question": "What gets selected from six trials with no signal?",
   "selection.summary": "Inspect every same-sample score before reading the selected result.",
   "risk.question": "How close was the risk forecast to the observed variation?",
@@ -70,5 +70,14 @@
   "lesson.category.account": "Account reconciliation",
   "lesson.category.validation": "Further validation",
   "feedback.question": "How does a partial fill change the next target?",
-  "feedback.summary": "Inspect actual holdings and available cash, then compare the supplied policy’s next target."
+  "feedback.summary": "Inspect actual holdings and available cash, then compare the supplied policy’s next target.",
+  "home.paths": "Compare two accounts",
+  "home.start": "Run a first backtest",
+  "learn.title": "Explore the examples",
+  "learn.intro": "Choose a question to replay. Each example uses synthetic data and links to its assumptions and limits.",
+  "index.start": "Get started",
+  "index.paths": "Scenarios and account feedback",
+  "index.trade": "Orders and execution",
+  "index.account": "Planning and accounting",
+  "index.engine": "Interfaces and verification"
 }

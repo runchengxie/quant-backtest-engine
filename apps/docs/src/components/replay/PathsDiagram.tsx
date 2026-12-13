@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Event, LearningTrace } from "../../lib/trace-schema";
 import { diagramText } from "../../lib/diagram-catalog";
 import {
@@ -5,7 +6,7 @@ import {
   recordClock,
   recordMoneyUnit,
 } from "../../lib/diagram-records";
-import { recordedPathGeometry } from "../../lib/path-geometry";
+import { compareSnapshots, recordedPathGeometry } from "../../lib/path-geometry";
 import { RecordNumber, RecordValues } from "./RecordPrimitives";
 
 type Props = {
@@ -28,6 +29,14 @@ export default function PathsDiagram({
 }: Props) {
   const t = (key: Parameters<typeof diagramText>[1]) =>
     diagramText(locale, key);
+  const [expanded, setExpanded] = useState(false);
+  const base = traces.find(p => p.preset_id === "thin");
+  const [comparisonId, setComparisonId] = useState("deep");
+  const other = trace === base ? traces.find(p => p.preset_id === comparisonId) : trace;
+  const pair = base && other ? compareSnapshots(base, other) : null;
+  const firstMatch = pair?.first?.match;
+  const current = pair?.rows.find(row =>
+    (trace === base ? row.event : row.match)?.event_id === event.event_id);
   const geometry = recordedPathGeometry(trace, traces);
   const point = trace.comparison?.points.find((p) => p.id === event.event_id);
   const first = trace.events[0];
@@ -57,6 +66,26 @@ export default function PathsDiagram({
           </span>
         </div>
       )}
+      {pair && other && base && (
+        <div className="path-pair">
+          <strong>{label("scenario." + other.preset_id)} − {label("scenario." + base.preset_id)}</strong>
+          <div className="pair-values">
+            <time>{recordClock(event, locale, true)}</time>
+            <span>{t("paths.quantity")} <b>{current?.quantity ?? t("unknown")}</b></span>
+            <span>{t("paths.cash")} <b>{current?.cash ?? t("unknown")}</b> {recordMoneyUnit(trace, locale)}</span>
+          </div>
+          <div className="pair-actions">
+            {firstMatch && <button type="button" disabled={!ready}
+              onClick={() => selectPath(other.preset_id, firstMatch.event_id)}>
+              {t("paths.first")} · {recordClock(firstMatch, locale, true)}
+            </button>}
+            <button type="button" disabled={!ready} aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}>
+              {t(expanded ? "paths.pair" : "paths.all")}
+            </button>
+          </div>
+        </div>
+      )}
       <p className="motion-note">{t("paths.note")}</p>
       {geometry && <p className="path-scale">{diagramText(locale, "paths.scale", {maximum: new Intl.NumberFormat(locale).format(geometry.maximum)})}</p>}
       <div className="path-axis" aria-hidden="true">
@@ -82,6 +111,7 @@ export default function PathsDiagram({
           return (
             <article
               className="path-lane"
+              hidden={!!pair && !expanded && path !== base && path !== other}
               key={path.preset_id}
               data-preset={path.preset_id}
               data-active={active}
@@ -91,8 +121,8 @@ export default function PathsDiagram({
               <div className="path-plot" data-trajectory={!!coordinates}>
                 {coordinates && <svg className="path-trajectory" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
                   <line x1="12" x2="88" y1="80" y2="80" className="path-zero" vectorEffect="non-scaling-stroke" />
-                  <polyline points={coordinates.map(p => `${p.x},${p.y}`).join(" ")} className="path-record-line" vectorEffect="non-scaling-stroke" />
-                  {reached > 0 && <polyline points={coordinates.slice(0,reached+1).map(p => `${p.x},${p.y}`).join(" ")} className="path-observed-line" vectorEffect="non-scaling-stroke" />}
+                  {reached >= 0 && <line x1={coordinates[reached].x} x2={coordinates[reached].x}
+                    y1="0" y2="100" className="path-cursor" vectorEffect="non-scaling-stroke" />}
                 </svg>}
               <ol className="path-events">
                 {path.events.map((e, i) => {
@@ -112,7 +142,10 @@ export default function PathsDiagram({
                         style={coordinates ? {left:`${coordinates[i].x}%`,top:`${coordinates[i].y}%`} : undefined}
                         disabled={!ready}
                         aria-pressed={active && e.event_id === event.event_id}
-                        onClick={() => selectPath(path.preset_id, e.event_id)}
+                        onClick={() => {
+                          if (path === base && other) setComparisonId(other.preset_id);
+                          selectPath(path.preset_id, e.event_id);
+                        }}
                         aria-label={
                           diagramText(locale, "paths.inspect", {
                             name: label("scenario." + path.preset_id),

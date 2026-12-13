@@ -1,7 +1,7 @@
 {
   "home.eyebrow": "Quant Backtest Engine",
-  "home.title": "回测框架机制说明",
-  "home.intro": "查看回测框架怎样处理组合决策与实际成交。每项机制附有交互示例和实现范围，示例使用合成数据，参数假设在对应页面列明。",
+  "home.title": "从目标仓位到实际成交",
+  "home.intro": "用合成行情跟踪一笔订单，看看部分成交后还剩多少现金，下一次决策又会怎样变化。",
   "home.reference": "查阅技术文档",
   "home.chapters": "主要回测机制",
   "home.explore": "打开实验",
@@ -23,7 +23,7 @@
   "lots.question": "哪些整股组合买得起？",
   "lots.summary": "查看 16 对持股数量，比较最低费怎样影响可行性。",
   "paths.question": "成交条件会怎样改变账户？",
-  "paths.summary": "按确定性假设比较四个独立账户，各情景没有附带概率。",
+  "paths.summary": "参与率从 10% 提高到 50% 后，期末多持有 800 股，现金少了 8,000 元。看看两个账户从哪次记录开始不同。",
   "selection.question": "六次无信号尝试，会选中什么结果？",
   "selection.summary": "先查看同一样本上的全部得分，再读被选中的结果。",
   "risk.question": "预估的波动，和后来发生的接近吗？",
@@ -70,5 +70,14 @@
   "lesson.category.account": "账户核对",
   "lesson.category.validation": "进阶验证",
   "feedback.question": "部分成交后，下一次目标怎样变化？",
-  "feedback.summary": "查看已成交持仓与可用现金，再对照给定策略记录的下一目标。"
+  "feedback.summary": "查看已成交持仓与可用现金，再对照给定策略记录的下一目标。",
+  "home.paths": "对比两条成交路径",
+  "home.start": "运行第一个回测",
+  "learn.title": "选择回测示例",
+  "learn.intro": "按问题选择交互示例。每个示例都使用合成数据，附有假设条件和适用范围。",
+  "index.start": "安装与入门",
+  "index.paths": "多路径与账户反馈",
+  "index.trade": "订单与成交",
+  "index.account": "组合规划与记账",
+  "index.engine": "接口与验证"
 }
