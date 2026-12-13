@@ -48,6 +48,8 @@ for (const locale of ["", "zh-CN/"]) {
   }) => {
     await page.goto(`learn/${locale}paths/`);
     await expect(page.locator("[data-ready=true]")).toBeVisible();
+    await page.locator(".pair-actions [aria-expanded=false]").click();
+    await expect(page.locator(".path-lane:visible")).toHaveCount(4);
     await page
       .locator("[data-preset=feedback] .path-events button")
       .nth(1)
@@ -84,5 +86,9 @@ for (const locale of ["", "zh-CN/"]) {
         ".path-lane[data-preset=market-up] [data-field=cash] strong",
       ),
     ).toHaveAttribute("data-value", "7950");
+    await page.locator(".pair-actions [aria-expanded=true]").click();
+    await page.locator("[data-preset=thin] .path-events button").last().click();
+    await expect(page.locator(".pair-values b")).toHaveText(["0", "-50"]);
+    await expect(page.locator(".path-lane[data-preset=market-up]")).toBeVisible();
   });
 }

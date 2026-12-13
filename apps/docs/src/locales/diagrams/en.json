@@ -39,5 +39,8 @@
   "unit.synthetic": "Synthetic amount units",
   "unit.variance": "Squared basis points",
   "time.trial": "Trial {value}",
-  "paths.scale": "Recorded shares, common scale 0 to {maximum}. Lines connect observations from the completed replay."
+  "paths.scale": "Shares, 0–{maximum}. Dots show snapshots. The vertical marker follows the selected time.",
+  "paths.first": "First recorded difference in shares or cash",
+  "paths.pair": "Show pair only",
+  "paths.all": "Show all four accounts"
 }

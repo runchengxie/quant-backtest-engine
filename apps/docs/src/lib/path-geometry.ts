@@ -46,3 +46,35 @@ export function recordedPathGeometry(
     quantities.map((quantity,i) => ({x:x[i],y:80-60*Number(quantity)/maximum,quantity})),
   ]))};
 }
+
+// Subtract recorded decimals without converting cash or shares to binary floats.
+function delta(a: unknown, b: unknown): string | null {
+  const decimal = /^-?\d+(?:\.\d+)?$/;
+  if (typeof a !== "string" || typeof b !== "string" ||
+      !decimal.test(a) || !decimal.test(b)) return null;
+  const scale = Math.max(...[a,b].map(s => s.split(".")[1]?.length ?? 0));
+  const integer = (s: string) => {
+    const [whole, fraction = ""] = s.split(".");
+    return BigInt(whole + fraction.padEnd(scale, "0"));
+  };
+  const n = integer(a) - integer(b);
+  if (!n) return "0";
+  const digits = (n < 0n ? -n : n).toString().padStart(scale + 1, "0");
+  const value = scale ? (digits.slice(0,-scale) + "." + digits.slice(-scale)).replace(/\.?0+$/, "") : digits;
+  return (n < 0n ? "-" : "+") + value;
+}
+
+export function compareSnapshots(base: LearningTrace, other: LearningTrace) {
+  const rows = base.events.map(event => {
+    const match = alignedPathRecord(base, event, other);
+    return {
+      event, match,
+      quantity: base.units.quantity && base.units.quantity === other.units.quantity
+        ? delta(match?.values.quantity, event.values.quantity) : null,
+      cash: delta(match?.values.cash, event.values.cash),
+    };
+  });
+  const first = rows.find(row =>
+    [row.quantity, row.cash].some(value => value !== null && value !== "0"));
+  return { rows, first };
+}

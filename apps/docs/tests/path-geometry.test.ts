@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { LearningTrace } from "../src/lib/trace-schema.ts";
-import { recordedPathGeometry } from "../src/lib/path-geometry.ts";
+import { compareSnapshots, recordedPathGeometry } from "../src/lib/path-geometry.ts";
 const paths = () => ["thin", "deep", "market-up", "feedback"].map(id => JSON.parse(readFileSync(new URL(`../../../docs/assets/learning/traces/paths/${id}.json`,import.meta.url),"utf8")) as LearningTrace);
 
 test("all recorded paths share holdings and exact elapsed-time scales", () => {
@@ -23,4 +23,16 @@ test("missing, unsafe or differently defined observations retain the non-quantit
     (t:LearningTrace[])=>{t[1].events[1].clock.value="1";},
     (t:LearningTrace[])=>{t[1].events.pop();},
   ]) {const traces=paths();mutate(traces);assert.equal(recordedPathGeometry(traces[0],traces),null);}
+});
+
+test("pair deltas retain decimal precision and skip unaligned observations", () => {
+  const [base, deep, up, feedback] = paths();
+  assert.equal(compareSnapshots(base, deep).first?.quantity, "+400");
+  assert.equal(compareSnapshots(base, feedback).first?.quantity, "-100");
+  assert.equal(compareSnapshots(base, up).first?.cash, "-50");
+  deep.events[1].clock.value = "0";
+  deep.events[2].values.cash = "7999.999999999999999999";
+  const pair = compareSnapshots(base, deep);
+  assert.equal(pair.rows[1].quantity, null);
+  assert.equal(pair.first?.cash, "-0.000000000000000001");
 });
