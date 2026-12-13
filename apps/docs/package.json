@@ -29,6 +29,7 @@
     "security:patch": "node ../../scripts/build/frontend_security.cjs patch ."
   },
   "overrides": {
+    "css-what": "8.1.0",
     "picomatch": "4.0.7"
   }
 }
