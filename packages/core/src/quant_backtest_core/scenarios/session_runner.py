@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -20,7 +21,7 @@ from quant_backtest_engine.product import (
 from ..artifacts import json_bytes, resolve_local, write_new
 from ..backends.protocol import BackendContext
 from ..sessions.minute import MinuteFinancialSession
-from .causal import CausalPolicy, MarketPolicy, _validate_schedule
+from .causal import CausalPolicy, MarketPolicy, _MarketHistory, _validate_schedule
 from .contracts import FAMILIES, ScenarioAttempt, ScenarioCase, decode, digest, plain
 from .runner import _callback_source, _no_alias, _read, _verify_captured
 
@@ -59,7 +60,11 @@ def _snapshot(case: ScenarioCase, root: Path) -> dict[str, Any]:
     wire["scenario"] = None
     parse_manifest(wire)
     _validate_schedule(wire["inline_inputs"]["targets"])
-    return {"executed": wire, "captured": captured}
+    return {
+        "executed": wire,
+        "captured": captured,
+        "bars_key": digest(wire["inline_inputs"]["bars"]),
+    }
 
 
 def _save(root: Path, uri: str, raw: bytes, media: str = "application/json") -> ArtifactRef:
@@ -92,6 +97,8 @@ def run_session_scenarios(
             snapshots.append(_snapshot(case, context.artifact_root))
         except Exception as exc:
             snapshots.append(exc)
+    remaining = Counter(s["bars_key"] for s in snapshots if isinstance(s, dict))
+    histories: dict[str, _MarketHistory] = {}
     attempts = []
     seen: set[str] = set()
     policies: list[MarketPolicy] = []  # Strong references prevent object-id recycling.
@@ -160,7 +167,14 @@ def run_session_scenarios(
                 "initial_state": plain(policy.state()),
                 "initial_state_sha256": digest(policy.state()),
             }
-            wrapper = CausalPolicy(policy, snapshot["executed"]["inline_inputs"]["bars"], source)
+            bars = snapshot["executed"]["inline_inputs"]["bars"]
+            key = snapshot["bars_key"]
+            if key not in histories:
+                histories[key] = _MarketHistory(bars)
+            wrapper = CausalPolicy(policy, histories[key], source)
+            remaining[key] -= 1
+            if not remaining[key]:
+                del histories[key]
             evidence["decisions"] = wrapper.decisions
             _verify_captured(snapshot["captured"], context.artifact_root, sources)
             evidence["stage"] = "owner"

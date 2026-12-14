@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -46,9 +47,15 @@ class BranchedSession:
 def _validate_inputs(
     parent_inputs: dict[str, Any], child_inputs: dict[str, Any], fork: int
 ) -> None:
-    old, new = copy.deepcopy(parent_inputs), copy.deepcopy(child_inputs)
-    old_bars = old["loaded"]["inline_inputs"].pop("bars")
-    new_bars = new["loaded"]["inline_inputs"].pop("bars")
+    def split(inputs: dict[str, Any]) -> tuple[dict[str, Any], Any]:
+        loaded = dict(inputs["loaded"])
+        inline = dict(loaded["inline_inputs"])
+        bars = inline.pop("bars")
+        loaded["inline_inputs"] = inline
+        return {**inputs, "loaded": loaded}, bars
+
+    old, old_bars = split(parent_inputs)
+    new, new_bars = split(child_inputs)
     old["loaded"].pop("output_uri")
     new["loaded"].pop("output_uri")
     if old != new:
@@ -79,11 +86,17 @@ def fork_session(
     parent's original policy. Its complete state is then restored at the fork.
     No policy decisions or historical financial events are replayed.
     """
-    from ..backtest._minute_checkpoint import _FIELDS, _unwire
-    from ..backtest.impact import LinearImpact
-    from ..backtest.minute_session import MinuteSession
-    from .policies import PolicyBridge
+    return fork_sessions(parent, [(manifest, context, policy)])[0]
 
+
+def fork_sessions(
+    parent: MinuteFinancialSession,
+    branches: Sequence[tuple[ProductManifest, BackendContext, LocalPolicy]],
+) -> tuple[BranchedSession, ...]:
+    """Fan out a processed checkpoint without replaying the common prefix."""
+    requests = tuple(branches)
+    if not requests:
+        raise ValueError("at least one branch is required")
     if type(parent) is not MinuteFinancialSession:
         raise ValueError("branch requires an exact minute financial session")
     parent._healthy()
@@ -95,18 +108,49 @@ def fork_session(
         or not 0 < owner.cursor < len(owner.simulation.times)
     ):
         raise ValueError("branch requires a healthy active processed boundary")
-    if policy is parent.policy or type(policy) is not type(parent.policy):
-        raise ValueError("branch requires a fresh policy of the same implementation")
+    occupied = set(output_paths(parent.manifest.output_uri, parent.context))
+    policies = {id(parent.policy)}
+    for manifest, context, policy in requests:
+        if id(policy) in policies or type(policy) is not type(parent.policy):
+            raise ValueError("branch requires a fresh policy of the same implementation")
+        policies.add(id(policy))
+        paths = set(output_paths(manifest.output_uri, context))
+        if occupied.intersection(paths):
+            raise ValueError("branch output would overwrite parent output or sibling output")
+        occupied.update(paths)
     payload = parent.checkpoint()
     value = decode(payload)
     if payload != parent._checkpoint():
         raise ValueError("parent differs from its last successful checkpoint")
-    parent_paths = set(output_paths(parent.manifest.output_uri, parent.context))
-    if parent_paths.intersection(output_paths(manifest.output_uri, context)):
-        raise ValueError("branch output would overwrite parent output")
     _, parent_inputs, provider = prepare(parent.manifest, parent.context)
+    if provider != parent.provider:
+        raise ValueError("branch provider/source identity mismatch")
+    children = tuple(
+        _fork_child(parent, manifest, context, policy, payload, value, parent_inputs)
+        for manifest, context, policy in requests
+    )
+    if parent._checkpoint() != payload:
+        raise ValueError("parent changed while branching")
+    return children
+
+
+def _fork_child(
+    parent: MinuteFinancialSession,
+    manifest: ProductManifest,
+    context: BackendContext,
+    policy: LocalPolicy,
+    payload: bytes,
+    value: dict[str, Any],
+    parent_inputs: dict[str, Any],
+) -> BranchedSession:
+    from ..backtest._minute_checkpoint import _FIELDS, _unwire
+    from ..backtest.impact import LinearImpact
+    from ..backtest.minute_session import MinuteSession
+    from .policies import PolicyBridge
+
+    owner = parent.owner
     _, child_inputs, child_provider = prepare(manifest, context)
-    if provider != parent.provider or child_provider != parent.provider:
+    if child_provider != parent.provider:
         raise ValueError("branch provider/source identity mismatch")
     initial_binding = digest(
         {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from bisect import bisect_right
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -12,6 +13,7 @@ from typing import Any, Protocol
 from quant_backtest_engine.product import JsonValue, ProductManifest
 from quant_backtest_engine.product.validation import _decimal, _ns
 
+from ..artifacts import json_bytes
 from ..backends.protocol import BackendContext
 from ..sessions.protocol import LocalPolicy, SessionObservation, freeze
 from .contracts import digest, plain
@@ -34,6 +36,51 @@ class MarketView:
             if int(instant) > int(self.as_of_ns):
                 raise ValueError("future bar in market view")
         object.__setattr__(self, "bars", freeze(self.bars))
+
+
+class _MarketHistory:
+    """One immutable tape per distinct market, with a sequential evidence cache."""
+
+    def __init__(self, bars: list[dict[str, Any]]) -> None:
+        ordered = sorted(bars, key=lambda row: (int(row["time"]), row["symbol"]))
+        for row in ordered:
+            _ns(row["time"], "bar time")
+        self.bars = freeze(ordered)
+        self.times = tuple(int(row["time"]) for row in ordered)
+        self._encoded = bytearray()
+        self._prefix = hashlib.sha256(b"[")
+        self._ends = [0]
+        self._summaries: dict[str, tuple[str, str]] = {}
+
+    def observe(self, clock: str) -> tuple[MarketView, str, str]:
+        _ns(clock, "market as_of_ns")
+        end = bisect_right(self.times, int(clock))
+        # Only hand the callback an immutable prefix, never the backing tape.
+        # Construction already validated and froze every row. The upper bound
+        # above enforces the same visibility invariant as MarketView.__post_init__.
+        view = object.__new__(MarketView)
+        object.__setattr__(view, "as_of_ns", clock)
+        object.__setattr__(view, "bars", self.bars[:end])
+        if clock not in self._summaries:
+            for i in range(len(self._ends) - 1, end):
+                chunk = (b"," if i else b"") + json_bytes(plain(self.bars[i]))[:-1]
+                self._encoded.extend(chunk)
+                self._prefix.update(chunk)
+                self._ends.append(len(self._encoded))
+            visible = memoryview(self._encoded)[: self._ends[end]]
+            # v1 starts with the changing clock. Keep its exact canonical bytes.
+            legacy = hashlib.sha256(b'{"as_of_ns":' + json_bytes(clock)[:-1] + b',"bars":[')
+            legacy.update(visible)
+            legacy.update(b"]}\n")
+            if end == len(self._ends) - 1:
+                prefix = self._prefix.copy()
+            else:
+                # A later sibling may request an unseen, earlier boundary.
+                prefix = hashlib.sha256(b"[")
+                prefix.update(visible)
+            prefix.update(b"]\n")
+            self._summaries[clock] = legacy.hexdigest(), prefix.hexdigest()
+        return view, *self._summaries[clock]
 
 
 class MarketPolicy(Protocol):
@@ -83,7 +130,10 @@ class CausalPolicy:
     """Adapt market decisions to the existing session's single financial owner."""
 
     def __init__(
-        self, policy: MarketPolicy, bars: list[dict[str, Any]], implementation: dict[str, Any]
+        self,
+        policy: MarketPolicy,
+        bars: list[dict[str, Any]] | _MarketHistory,
+        implementation: dict[str, Any],
     ) -> None:
         self.policy = policy
         self.implementation = freeze(implementation)
@@ -92,14 +142,13 @@ class CausalPolicy:
             policy.version,
             policy.state_schema,
         )
-        ordered = sorted(bars, key=lambda row: (int(row["time"]), row["symbol"]))
-        self.bars = freeze(ordered)
-        self.times = tuple(int(row["time"]) for row in ordered)
+        self._history = bars if isinstance(bars, _MarketHistory) else _MarketHistory(bars)
+        self.bars = self._history.bars
+        self.times = self._history.times
         self.decisions: list[dict[str, Any]] = []
 
     def decide(self, observation: SessionObservation) -> Mapping[str, str]:
-        end = bisect_right(self.times, int(observation.as_of_ns))
-        market = MarketView(observation.as_of_ns, self.bars[:end])
+        market, market_hash, bars_hash = self._history.observe(observation.as_of_ns)
         # The schedule carries no forecast. Do not expose even its placeholders.
         visible = SessionObservation(
             observation.cursor,
@@ -134,7 +183,8 @@ class CausalPolicy:
         self.decisions.append(
             {
                 "as_of_ns": market.as_of_ns,
-                "market_sha256": digest(plain(market)),
+                "market_sha256": market_hash,
+                "bars_sha256": bars_hash,
                 "bar_count": len(market.bars),
                 "observation": plain(visible),
                 "observation_sha256": digest(plain(visible)),

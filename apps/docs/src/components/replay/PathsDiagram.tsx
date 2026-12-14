@@ -37,6 +37,19 @@ export default function PathsDiagram({
   const firstMatch = pair?.first?.match;
   const current = pair?.rows.find(row =>
     (trace === base ? row.event : row.match)?.event_id === event.event_id);
+  const split = base?.events[1];
+  const last = base?.events.at(-1);
+  const choices = (["thin", "market-up", "feedback"] as const).flatMap(id => {
+    const path = traces.find(p => p.preset_id === id);
+    if (!base || !split || !last || !path || !base.units.quantity ||
+        path.units.quantity !== base.units.quantity) return [];
+    const start = alignedPathRecord(base, split, path);
+    const end = alignedPathRecord(base, last, path);
+    if (!start || !end || start.values.quantity !== split.values.quantity ||
+        start.values.cash !== split.values.cash || start.values.quantity == null ||
+        start.values.cash == null) return [];
+    return [{ id, end }];
+  });
   const geometry = recordedPathGeometry(trace, traces);
   const point = trace.comparison?.points.find((p) => p.id === event.event_id);
   const first = trace.events[0];
@@ -181,6 +194,33 @@ export default function PathsDiagram({
           );
         })}
       </div>
+      {split && base && choices.length === 3 && (
+        <section className="path-branches">
+          <h4>{t("paths.branch")}</h4>
+          <p>{t("paths.branchNote")}</p>
+          <button type="button" disabled={!ready} className="branch-start"
+            onClick={() => selectPath(base.preset_id, split.event_id)}>
+            {recordClock(split, locale, true)} · {t("paths.quantity")}{" "}
+            <RecordNumber value={split.values.quantity} locale={locale} /> · {t("paths.cash")}{" "}
+            <RecordNumber value={split.values.cash} locale={locale} /> {recordMoneyUnit(base, locale)}
+          </button>
+          <div className="branch-choices">
+            {choices.map(({id,end}) => (
+              <button type="button" key={id} disabled={!ready} data-branch={id}
+                aria-pressed={trace.preset_id === id && event.event_id === end.event_id}
+                onClick={() => {
+                  if (id === "thin") setComparisonId("market-up");
+                  selectPath(id, end.event_id);
+                }}>
+                <strong>{t(`paths.${id}`)}</strong>
+                <span>{recordClock(end, locale, true)}</span>
+                <span>{t("paths.quantity")} <RecordNumber value={end.values.quantity} locale={locale} /></span>
+                <span>{t("paths.cash")} <RecordNumber value={end.values.cash} locale={locale} /> {recordMoneyUnit(base, locale)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

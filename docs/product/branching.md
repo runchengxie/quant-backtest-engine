@@ -63,3 +63,18 @@ A newly generated child checkpoint binds the child's own inputs. The separate
 receipt records the SHA-256 of the exact parent and initial child checkpoints, both manifest hashes,
 UTC nanosecond fork clock and cursor. Persist this receipt alongside experiment
 outputs when retaining lineage; it is not financial result evidence by itself.
+
+## Continue several paths from one checkpoint
+
+Step the parent to the branch point. Give each future a distinct output destination and a fresh instance of the same policy. The batch reads and decodes the parent checkpoint once and validates each child separately. Pending orders, reports and account state evolve independently. Only bars starting after the boundary may change. The ordinary experiment matrix still runs independently.
+
+```python
+from quant_backtest_core.sessions import fork_sessions
+from quant_backtest_core.sessions.policies import TargetWeights
+
+branches = fork_sessions(parent, [
+    (first_manifest, first_context, TargetWeights()),
+    (second_manifest, second_context, TargetWeights()),
+])
+results = [branch.session.finish() for branch in branches]
+```

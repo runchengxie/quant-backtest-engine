@@ -7,8 +7,8 @@
   "reset": "重新开始",
   "reduced": "当前使用减少动态效果设置，可逐步查看。",
   "queue.title": "订单怎样排队与成交",
-  "queue.intro": "按给定的发送、到达与回报时刻，查看 Python 撮合订单簿的变化。",
-  "queue.scope": "此例使用合成限价单与撤单。价格单位为人民币分，时钟为经过纳秒。Nautilus 产品深度接入与真实排队校准需分别验收。",
+  "queue.intro": "订单送到市场才开始排队。点了撤单，也要等撤单指令送到才生效。",
+  "queue.scope": "这里用的是模拟订单。价格按分显示，时间从演示开始按纳秒计算。只看盘口上还剩多少股，无法确定你的真实排队位置。",
   "scenario": "情景",
   "timely": "订单及时到达",
   "late": "订单晚到",
@@ -29,7 +29,7 @@
   "response": "回报送达",
   "fills": "本次成交",
   "none": "无",
-  "queue.order": "同一价格从左到右按到达先后排队。",
+  "queue.order": "同价时从左往右看，左边的订单先成交。",
   "queue.event": "当前指令",
   "queue.resting": "挂单剩余股数",
   "queue.table": "全部撮合事件与回报时刻",
@@ -62,5 +62,9 @@
   "feedback.detail.2": "对照固定目标案例，核对本次账户结果。",
   "legacy.book": "原部分成交与延迟回报示例",
   "feedback.adaptive": "账户反馈对照",
-  "feedback.title": "成交反馈与下一次目标"
+  "feedback.title": "成交反馈与下一次目标",
+  "outcome.timely": "卖方卖出 7 股，排在前面的买单先成交 5 股，剩下 2 股轮到你。",
+  "outcome.late": "卖单比你的买单先到。最后 2 股卖给了出价更低的买家，你没有成交。",
+  "outcome.cancel-fast": "撤单先到，挂出的 3 股全部撤回，没有成交。",
+  "outcome.cancel-late": "撤单送到前，3 股已经全部成交。这笔交易无法再撤回。"
 }

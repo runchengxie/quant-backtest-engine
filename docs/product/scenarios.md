@@ -283,3 +283,9 @@ For planning, see [impact planning](../concepts/impact-planning.md). Planned sal
 are not cash: the supplementary funded-B control blocks only A's sale while B
 remains tradable/capacious. B buys only in the control with actual spare cash.
 The original Task 10 raw binary arithmetic and contingent quantities are unchanged.
+
+## Sharing observations across accounts
+
+Within a batch, identical bar content in the same order shares immutable rows. Each policy sees only the prefix available at its decision time. Accounts and input archives remain independent.
+
+Each decision includes `bars_sha256`, SHA-256 of the visible bar array in canonical project JSON. Forward progress appends only new rows. The original `market_sha256` includes the clock and still hashes the encoded prefix on first use at each instant. Identical histories reuse both digests at matching clocks. This optimization covers policy observations and evidence only.

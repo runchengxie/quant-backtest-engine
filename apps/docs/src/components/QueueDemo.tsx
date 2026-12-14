@@ -26,6 +26,7 @@ export default function QueueDemo({ locale }: { locale: string }) {
           ))}
         </select>
       </label>
+      <p role="status">{t("outcome." + preset)}</p>
       <StepPlayer
         key={preset}
         name="queue"

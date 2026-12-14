@@ -42,5 +42,10 @@
   "paths.scale": "Shares, 0–{maximum}. Dots show snapshots. The vertical marker follows the selected time.",
   "paths.first": "First recorded difference in shares or cash",
   "paths.pair": "Show pair only",
-  "paths.all": "Show all four accounts"
+  "paths.all": "Show all four accounts",
+  "paths.branch": "What happens after the first 100 shares?",
+  "paths.branchNote": "Choose a recorded outcome to compare with the 10% account. These snapshots agree on cash and shares only.",
+  "paths.thin": "Continue at the same price",
+  "paths.market-up": "The price rises",
+  "paths.feedback": "Keep the shares already bought"
 }

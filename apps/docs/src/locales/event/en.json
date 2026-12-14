@@ -7,8 +7,8 @@
   "reset": "Restart",
   "reduced": "Use the step controls with reduced motion enabled.",
   "queue.title": "Orders in the price queue",
-  "queue.intro": "Follow supplied send, arrival and response clocks through the Python matching book.",
-  "queue.scope": "Synthetic limit/cancel replay. Integer prices are CNY cents and clocks are elapsed nanoseconds. Nautilus product depth integration and real queue calibration require separate acceptance.",
+  "queue.intro": "An order joins the queue when it arrives. A cancellation also takes time to reach the market.",
+  "queue.scope": "Synthetic orders only. Prices are in hundredths of a yuan. Times are nanoseconds from the start. The actual queue position of a historical order is unknown.",
   "scenario": "Scenario",
   "timely": "Order arrives before the trade",
   "late": "Order arrives after the trade",
@@ -29,7 +29,7 @@
   "response": "Response delivery",
   "fills": "Fills at this event",
   "none": "None",
-  "queue.order": "At each price, left to right follows FIFO arrival order.",
+  "queue.order": "At the same price, read left to right. Earlier arrivals fill first.",
   "queue.event": "Current command",
   "queue.resting": "Resting shares",
   "queue.table": "All exchange events and response deliveries",
@@ -62,5 +62,9 @@
   "feedback.detail.2": "Compare the resulting account with the fixed-target case.",
   "legacy.book": "Earlier partial-fill and delayed-report example",
   "feedback.adaptive": "Account-feedback comparison",
-  "feedback.title": "Account feedback and the next target"
+  "feedback.title": "Account feedback and the next target",
+  "outcome.timely": "The seller offers 7 shares. The first buyer takes 5 and you get the remaining 2.",
+  "outcome.late": "The seller arrives before your order. Another buyer takes the last 2 shares at a lower price. You get none.",
+  "outcome.cancel-fast": "Your cancellation arrives first. All 3 shares leave the queue before the sale.",
+  "outcome.cancel-late": "All 3 shares fill before the cancellation arrives. The trade stands."
 }
