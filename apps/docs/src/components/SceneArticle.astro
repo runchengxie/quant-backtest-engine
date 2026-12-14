@@ -1,4 +1,5 @@
 ---
+import ExitLab from './ExitLab';
 import DecisionLab from './DecisionLab';
 import QueueDemo from './QueueDemo';
 import {eventText} from './StepPlayer';
@@ -42,7 +43,9 @@ const category=scene==='flow'?'account':['selection','risk'].includes(scene)?'va
     <h2>{eventText(locale)('legacy.book')}</h2>
   </>}
   {scene==='paths' && (lab ? <>
+    <a class="learning-button" href="#exit-lab">{e["exit.title"]}</a>
     <DecisionLab locale={locale} client:load/>
+    <ExitLab locale={locale} client:load/>
     <h2>{e['lab.replay']}</h2>
   </> : <a class="learning-button" href={route('lab',locale,'paths')}>{e['lab.link']}</a>)}
   <ReplayWorkbench

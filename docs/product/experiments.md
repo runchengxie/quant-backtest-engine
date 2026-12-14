@@ -131,7 +131,7 @@ execution see [restricted checkpoint branches](branching.md).
 
 ## Reproduce the capital and execution lab
 
-Use an environment with the minute extra. Each grid runs 900 complete four-day single-stock simulations and checks the 180 website cases. Each case adds participation limits, latency, fees and impact in order. Differences use terminal values rounded to cents. The baseline still respects lots and price limits. The fill denominator counts all submitted shares including repeat submissions. No scenario probabilities or real capacity estimates are implied. Timings exclude interpreter startup and imports. Linux peak RSS for the parent and largest child do not measure aggregate concurrent memory.
+Use an environment with the minute extra. Each grid deduplicates 900 stage requests into 585 complete four-day single-stock simulations and checks the 180 website cases. Each case adds participation limits, latency, fees and impact in order. Differences use terminal values rounded to cents. The baseline still respects lots and price limits. The fill denominator counts all submitted shares including repeat submissions. No scenario probabilities or real capacity estimates are implied. Timings exclude interpreter startup and imports. Linux peak RSS for the parent and largest child do not measure aggregate concurrent memory.
 
 The final command selects queue size and permanent impact from synthetic observations and checks held-out samples. Real calibration needs sequenced order, cancellation and fill records with comparable price benchmarks.
 
@@ -140,3 +140,26 @@ python scripts/build/decision_lab.py --workers 1
 python scripts/build/decision_lab.py --workers 2
 python scripts/verify/decision_calibration.py
 ```
+
+## Five-day exit replay
+
+Run `python scripts/build/exit_lab.py` to check the bilingual replay against 20
+independent minute simulations. Each starts by buying 1,000 shares for CNY 10
+each with CNY 10,050 available. Five days follow with three observations per
+day at 09:30, 09:36 and 09:39 Shanghai time. Orders enter at 09:31. A 10%
+participation cap rounds down to whole lots of 100. Both sides pay 0.05%.
+A half-weight target on the first exit day requests a sale of 500 shares.
+The other plans exit immediately, wait one day, or keep all shares. Unfinished
+exits retry daily. No stop logic or intraday queue is inferred.
+
+At 80% lower volume, each eligible interval allows one lot. Two suspended or
+limit-down days leave 400 shares after day five. Suspensions carry the previous
+mark. Groups require identical daily shares and cent-rounded total values.
+The checks cover event order, volume, price restrictions and daily account
+arithmetic, including deliberately corrupted examples. They cannot establish
+point-in-time data quality or strategy robustness. Keep strategy selection and
+out-of-sample testing separate from these deterministic illustrations.
+
+A separate shared-account example nets opposing demands and allocates two
+100-share executions by remaining demand. Compare with one hypothetical
+200-share execution. Whole-lot rounding per fill can change who receives shares.
