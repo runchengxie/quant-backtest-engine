@@ -286,3 +286,54 @@ def test_batch_fork_reuses_boundary_and_isolates_children(tmp_path):
         if not i:
             assert forks[1].session.checkpoint() == untouched
     assert parent.checkpoint() == before
+
+
+def test_future_decisions_reject_history_and_match_complete_reruns(tmp_path):
+    from dataclasses import replace
+
+    sessions, manifest, context = setup(tmp_path)
+    fixture = manifest_to_json(manifest)
+    fixture["settings"]["report_delay_seconds"] = "0"
+    fixture["tapes"] = {name: [] for name in fixture["tapes"]}
+    fixture["settings"]["config"]["participation_rate"] = "1"
+    manifest = parse_manifest(fixture)
+    parent = sessions.open_session(manifest, context=context)
+    for _ in range(3):
+        parent.step()
+    checkpoint = parent.checkpoint()
+
+    def alternative(weight, name):
+        wire = manifest_to_json(manifest)
+        wire["inline_inputs"]["targets"][1]["weight"] = weight
+        return parse_manifest(wire), replace(context, output_root=tmp_path / name)
+
+    choices = [alternative("0", "exit"), alternative("1", "hold")]
+    branches = sessions.fork_decisions(parent, choices)
+    outcomes = []
+    for branch, (m, c) in zip(branches, choices, strict=True):
+        assert branch.receipt.schema == "minute-decision-branch.v1"
+        restored = sessions.restore_session(
+            m,
+            branch.session.checkpoint(),
+            context=replace(c, output_root=c.output_root / "restore"),
+        )
+        expected = sessions.open_session(
+            m, context=replace(c, output_root=c.output_root / "full")
+        ).finish()
+        assert (
+            result_to_json(branch.session.finish())
+            == result_to_json(expected)
+            == result_to_json(restored.finish())
+        )
+        outcomes.append(next(t.rows for t in expected.tables if t.name == "fills"))
+    assert outcomes[0] != outcomes[1]
+    for table, index, key, value in [
+        ("targets", 0, "weight", "0.5"),
+        ("bars", -1, "volume", "0"),
+        ("targets", 1, "symbol", "B"),
+    ]:
+        wire = manifest_to_json(manifest)
+        wire["inline_inputs"][table][index][key] = value
+        with pytest.raises(ValueError):
+            sessions.fork_decisions(parent, [(parse_manifest(wire), choices[0][1])])
+    assert parent.checkpoint() == checkpoint

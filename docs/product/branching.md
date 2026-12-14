@@ -78,3 +78,15 @@ branches = fork_sessions(parent, [
 ])
 results = [branch.session.finish() for branch in branches]
 ```
+
+## Choose the next target from the same account
+
+With the built-in target weights policy, compare exits, reductions and additions from a successful boundary. Only inline weights for decisions strictly after that boundary and output destinations may change. Keep market inputs, instruments and clocks identical. Pending orders, delayed reports and locks still apply, so a different target may yield identical fills. Receipts use `minute-decision-branch.v1`. This interface cannot replace policy code.
+
+```python
+from quant_backtest_core.sessions import fork_decisions
+
+branches = fork_decisions(parent, [(exit_manifest, exit_context),
+                                   (add_manifest, add_context)])
+results = [branch.session.finish() for branch in branches]
+```

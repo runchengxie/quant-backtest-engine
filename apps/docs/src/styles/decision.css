@@ -1,0 +1,22 @@
+.decision-lab {margin:2rem auto 4rem;max-width:52rem;border-block:1px solid var(--ink);padding-block:1rem 2rem;font-variant-numeric:tabular-nums}
+.decision-lab h3 {margin-top:2rem}
+.decision-lab p {color:var(--muted);font-size:.92rem}
+.decision-lab fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.8rem;padding:1rem;background:var(--surface);border:0;min-width:0}
+.decision-lab label {display:grid;gap:.4rem;font-size:.86rem}
+.decision-lab select,.decision-lab button {color:inherit;font:inherit;background:var(--paper);border:1px solid var(--border);padding:.45rem;cursor:pointer}
+.decision-lab table {width:100%;border-collapse:collapse;table-layout:fixed;font-size:clamp(.77rem,2vw,.95rem)}
+.decision-lab :is(td,th) {text-align:right;border-bottom:1px solid var(--border);padding:.35rem .12rem;overflow-wrap:anywhere}
+.decision-lab th:first-child {text-align:left;width:31%}
+.decision-lab button {border-color:transparent;width:100%;text-align:inherit;min-height:42px}
+.decision-lab button[aria-pressed=true] {border-color:var(--accent);color:var(--accent);font-weight:bold}
+.decision-lab small {display:block;font-size:.82em}
+.lab-plot {position:relative;height:12rem;padding-left:6rem;margin-bottom:2rem}
+.lab-plot svg {width:100%;height:100%}
+.lab-plot>span {position:absolute;left:0;transform:translateY(-50%);top:50%;font-size:.8rem}
+.lab-plot>span:first-child {top:7.5%}
+.lab-plot>span:nth-child(3) {top:92.5%}
+.lab-plot>div {display:flex;justify-content:space-between;font-size:.8rem}
+.lab-step {display:grid;grid-template-columns:1fr 1.4fr 1fr;align-items:center;font-size:.89rem;gap:.5rem}
+.lab-step b {text-align:right}
+.lab-step>span+span {position:relative;background:linear-gradient(90deg,transparent 49.7%,var(--muted) 50%,transparent 50.3%);padding:.45rem 0}
+.lab-step i {display:block;position:relative;background:var(--accent);height:.8rem}
