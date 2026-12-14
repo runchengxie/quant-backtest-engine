@@ -17,7 +17,9 @@ from quant_backtest_core.planning.sleeve_allocation import (
 
 VOLUME = {"normal": 5000, "half": 2500, "thin": 1000, "locked": 1000, "halt": 1000}
 ACTIONS = ("sell", "reduce", "wait", "hold")
-DAYS = pd.bdate_range("2026-01-05 09:30", periods=6, tz="Asia/Shanghai")
+DAYS = pd.bdate_range(
+    "2026-01-05 09:30", periods=6, normalize=False, tz="Asia/Shanghai"
+)
 
 
 def cents(value):

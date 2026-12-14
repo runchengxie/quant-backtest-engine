@@ -66,7 +66,7 @@ export default function ExitLab({locale}:{locale:string}) {
     <h3>{t("replay")}</h3>
     <div className="exit-tape">
       <strong>{time.format(Number(BigInt(point.ts)/1000000n))} · {t(point.state)}</strong>
-      <p>{t("price")} {money(point.price)} · {t("volume")} {point.volume} · {t("order")} {day.order} · {t("fill")} <b data-fill={point.filled}>{point.filled}</b></p>
+      <p>{t("quote")} {money(point.price)} · {t("volume")} {point.volume} · {t("order")} {day.order} · {t("fill")} <b data-fill={point.filled}>{point.filled}</b></p>
       <input type="range" disabled={!ready} aria-label={t("replay")} min={0} max={end} value={index} onChange={e=>jump(+e.target.value)}/>
       <div>
         <button disabled={!ready} onClick={()=>{if(index===end) seek(0); play(!playing);}}>{t(playing?"pause":"play")}</button>

@@ -146,6 +146,7 @@
   "exit.halted": "Suspended",
   "exit.limit": "At lower limit",
   "exit.open": "Tradable",
+  "exit.quote": "Price",
   "exit.price": "Fills respect bar prices, suspensions and price limits.",
   "exit.volume": "Bar volume",
   "exit.order": "Order for the day",

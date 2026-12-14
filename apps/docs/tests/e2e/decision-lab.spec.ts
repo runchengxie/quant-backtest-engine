@@ -24,6 +24,7 @@ for (const locale of ["", "zh-CN/"]) {
     await expect(lab).toHaveAttribute("data-hydrated","true");
     const left = lab.locator("[data-left]");
     await expect(left).toHaveAttribute("data-left","400");
+    await expect(lab.locator(".exit-tape strong")).toContainText("09:30");
     const controls = lab.locator(".exit-tape button");
     await controls.last().click();
     await expect(lab.locator("input")).toHaveValue("3");
