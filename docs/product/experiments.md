@@ -128,3 +128,15 @@ reproduction. This layer does not fit research models or calibrate generator
 probabilities. Use [path diagnostics](../backtest/market-paths.md) and separately
 qualified market evidence before interpreting synthetic tails. For shared-history
 execution see [restricted checkpoint branches](branching.md).
+
+## Reproduce the capital and execution lab
+
+Use an environment with the minute extra. Each grid runs 900 complete four-day single-stock simulations and checks the 180 website cases. Each case adds participation limits, latency, fees and impact in order. Differences use terminal values rounded to cents. The baseline still respects lots and price limits. The fill denominator counts all submitted shares including repeat submissions. No scenario probabilities or real capacity estimates are implied. Timings exclude interpreter startup and imports. Linux peak RSS for the parent and largest child do not measure aggregate concurrent memory.
+
+The final command selects queue size and permanent impact from synthetic observations and checks held-out samples. Real calibration needs sequenced order, cancellation and fill records with comparable price benchmarks.
+
+```sh
+python scripts/build/decision_lab.py --workers 1
+python scripts/build/decision_lab.py --workers 2
+python scripts/verify/decision_calibration.py
+```

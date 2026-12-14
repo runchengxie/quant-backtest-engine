@@ -1,4 +1,4 @@
-"""Opt-in forks of an active minute owner, restricted to future bar values.
+"""Opt-in forks of an active minute owner, with future bars or scheduled weights.
 
 This is deliberately separate from restore: the parent's checkpoint and input
 binding are never changed. Local policies are trusted to capture their complete
@@ -20,7 +20,8 @@ from ..backends.minute import prepare
 from ..backends.protocol import BackendContext
 from .checkpoint import decode, digest, policy_identity
 from .minute import MinuteFinancialSession
-from .protocol import LocalPolicy
+from .policies import TargetWeights
+from .protocol import FinancialSession, LocalPolicy
 
 _MUTABLE = frozenset(
     {"open", "high", "low", "close", "volume", "amount", "up_limit", "down_limit", "tradable"}
@@ -94,6 +95,24 @@ def fork_sessions(
     branches: Sequence[tuple[ProductManifest, BackendContext, LocalPolicy]],
 ) -> tuple[BranchedSession, ...]:
     """Fan out a processed checkpoint without replaying the common prefix."""
+    return _fork_batch(parent, branches, decisions=False)
+
+
+def fork_decisions(
+    parent: FinancialSession, alternatives: Sequence[tuple[ProductManifest, BackendContext]]
+) -> tuple[BranchedSession, ...]:
+    """Change only future inline weights under the built-in target-weights policy."""
+    if type(parent) is not MinuteFinancialSession or type(parent.policy) is not TargetWeights:
+        raise ValueError("decision branches require the built-in target-weights policy")
+    return _fork_batch(parent, [(m, c, TargetWeights()) for m, c in alternatives], decisions=True)
+
+
+def _fork_batch(
+    parent: MinuteFinancialSession,
+    branches: Sequence[tuple[ProductManifest, BackendContext, LocalPolicy]],
+    *,
+    decisions: bool,
+) -> tuple[BranchedSession, ...]:
     requests = tuple(branches)
     if not requests:
         raise ValueError("at least one branch is required")
@@ -126,7 +145,7 @@ def fork_sessions(
     if provider != parent.provider:
         raise ValueError("branch provider/source identity mismatch")
     children = tuple(
-        _fork_child(parent, manifest, context, policy, payload, value, parent_inputs)
+        _fork_child(parent, manifest, context, policy, payload, value, parent_inputs, decisions)
         for manifest, context, policy in requests
     )
     if parent._checkpoint() != payload:
@@ -142,6 +161,7 @@ def _fork_child(
     payload: bytes,
     value: dict[str, Any],
     parent_inputs: dict[str, Any],
+    decisions: bool,
 ) -> BranchedSession:
     from ..backtest._minute_checkpoint import _FIELDS, _unwire
     from ..backtest.impact import LinearImpact
@@ -164,14 +184,38 @@ def _fork_child(
         raise ValueError("branch requires identical initial policy state and source/input binding")
     original_manifest: dict[str, Any] = manifest_to_json(parent.manifest)
     child_manifest: dict[str, Any] = manifest_to_json(manifest)
+    fork = owner.simulation.times[owner.cursor - 1]
     for wire in (original_manifest, child_manifest):
         wire.pop("output_uri")
-        wire["inline_inputs"].pop("bars", None)
-        wire["inputs"].pop("bars", None)
-    if original_manifest != child_manifest:
-        raise ValueError("branch changes non-bar manifest/source identity")
-    fork = owner.simulation.times[owner.cursor - 1]
-    _validate_inputs(parent_inputs, child_inputs, int(fork.value))
+    if decisions:
+
+        def normalized(wire: dict[str, Any]) -> dict[str, Any]:
+            inline = wire["inline_inputs"]
+            if not inline.get("targets"):
+                raise ValueError("decision branches require inline targets")
+            rows = [dict(row) for row in inline["targets"]]
+            for row in rows:
+                if int(row["decision_time"]) > fork.value:
+                    row.pop("weight")
+            result = {**wire, "inline_inputs": {**inline, "targets": rows}}
+            result.pop("output_uri", None)
+            return result
+
+        if normalized(original_manifest) != normalized(child_manifest):
+            raise ValueError("only future target weights may change")
+
+        def resolved(inputs: dict[str, Any]) -> dict[str, Any]:
+            return {**inputs, "loaded": normalized(inputs["loaded"])}
+
+        if resolved(parent_inputs) != resolved(child_inputs):
+            raise ValueError("resolved decision inputs differ")
+    else:
+        for wire in (original_manifest, child_manifest):
+            wire["inline_inputs"].pop("bars", None)
+            wire["inputs"].pop("bars", None)
+        if original_manifest != child_manifest:
+            raise ValueError("branch changes non-bar manifest/source identity")
+        _validate_inputs(parent_inputs, child_inputs, int(fork.value))
     child = MinuteFinancialSession(manifest, context, policy)
     if child.owner.simulation.times != owner.simulation.times:
         raise ValueError("branch changes event topology")
@@ -223,5 +267,6 @@ def _fork_child(
             hashlib.sha256(child.last_successful_checkpoint).hexdigest(),
             str(fork.value),
             owner.cursor,
+            schema="minute-decision-branch.v1" if decisions else "minute-session-branch.v1",
         ),
     )

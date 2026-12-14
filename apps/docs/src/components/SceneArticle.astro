@@ -1,4 +1,5 @@
 ---
+import DecisionLab from './DecisionLab';
 import QueueDemo from './QueueDemo';
 import {eventText} from './StepPlayer';
 import {createHash} from 'node:crypto';
@@ -9,7 +10,7 @@ import EvidenceSummary from './EvidenceSummary.astro';
 import ResultTables from './ResultTables.astro';
 import ReplayWorkbench from './replay/ReplayWorkbench';
 
-const {scene,locale}=Astro.props;
+const {scene,locale,lab=false}=Astro.props;
 const c=catalog(locale);
 const e=editorial(locale);
 const sourceTraces=loadTraces(scene==='feedback'?'paths':scene);
@@ -33,13 +34,17 @@ const category=scene==='flow'?'account':['selection','risk'].includes(scene)?'va
   <header class="editorial-lesson-heading">
     <a class="learning-kicker" href={route('learn',locale)}>{e['lesson.map']}</a>
     <span class="lesson-category">{e['lesson.category.'+category]}</span>
-    <h1 id={'product-'+scene}>{e[scene+'.question']}</h1>
-    <p class="editorial-lede">{e[scene+'.summary']}</p>
+    <h1 id={'product-'+scene}>{e[scene==='paths' && lab?'lab.title':scene+'.question']}</h1>
+    <p class="editorial-lede">{e[scene==='paths' && lab?'lab.intro':scene+'.summary']}</p>
   </header>
   {scene==='book'&&<>
     <QueueDemo client:load locale={locale}/>
     <h2>{eventText(locale)('legacy.book')}</h2>
   </>}
+  {scene==='paths' && (lab ? <>
+    <DecisionLab locale={locale} client:load/>
+    <h2>{e['lab.replay']}</h2>
+  </> : <a class="learning-button" href={route('lab',locale,'paths')}>{e['lab.link']}</a>)}
   <ReplayWorkbench
     presentation={scene==='feedback'?'feedback':undefined}
     client:load traces={traces} catalog={c} locale={locale}

@@ -103,6 +103,8 @@ jobs:
         run: |
           uv pip install --python "$UV_PROJECT_ENVIRONMENT/bin/python" --reinstall --no-deps "$RUNNER_TEMP"/wheels/*.whl
           "$UV_PROJECT_ENVIRONMENT/bin/python" -I -B -m pytest packages/core/tests -q -p no:cacheprovider
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -I -B scripts/build/decision_lab.py --workers 2
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -I -B scripts/verify/decision_calibration.py
       - name: Installed synthetic assurance report
         run: '"$UV_PROJECT_ENVIRONMENT/bin/python" -I -B scripts/verify/synthetic_assurance.py --engine "$CARGO_TARGET_DIR/debug/quant-backtest-engine" --output "$RUNNER_TEMP/synthetic-assurance.json"'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

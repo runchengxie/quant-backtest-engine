@@ -68,3 +68,15 @@ branches = fork_sessions(parent, [
 ])
 results = [branch.session.finish() for branch in branches]
 ```
+
+## 同一账户，下一次调仓怎么选？
+
+使用内置目标权重策略时，可以从最后一次成功存档开始，对比清仓、减仓和加仓。每份子请求只允许修改存档时刻之后的内联目标权重和输出位置。行情、证券、决策及下单时刻必须一致。已有挂单、尚未送到的回报和持仓锁定仍然有效，目标变化不保证成交。分支回执使用 `minute-decision-branch.v1`。不要用这个接口替换策略代码。
+
+```python
+from quant_backtest_core.sessions import fork_decisions
+
+branches = fork_decisions(parent, [(exit_manifest, exit_context),
+                                   (add_manifest, add_context)])
+results = [branch.session.finish() for branch in branches]
+```
