@@ -53,3 +53,18 @@ receipt = branch.receipt
 新生成的子检查点绑定子会话自身的输入。单独的回执记录父检查点与初始子检查点原始字节的 SHA-256、
 父子清单哈希、UTC 纳秒分支时钟和游标。需要保留实验血缘时，应将回执与实验输出一起
 保存；回执本身不是财务结果证据。
+
+## 从同一存档继续运行多条路径
+
+先让父账户走到分叉时刻，再一次传入多个未来行情方案。每个方案使用独立的输出位置和全新的同类策略。引擎只读取和解码一次父存档，逐个验证子路径，保留各自的挂单、回报和账户状态。只允许修改分叉后才开始的行情区间，不能在这里更换策略。普通实验矩阵仍独立运行。
+
+```python
+from quant_backtest_core.sessions import fork_sessions
+from quant_backtest_core.sessions.policies import TargetWeights
+
+branches = fork_sessions(parent, [
+    (first_manifest, first_context, TargetWeights()),
+    (second_manifest, second_context, TargetWeights()),
+])
+results = [branch.session.finish() for branch in branches]
+```

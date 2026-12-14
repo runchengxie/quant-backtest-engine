@@ -1,6 +1,6 @@
 <h2 id="product-question">Question</h2>
 
-Why does an order for 20 shares finish with only 15 filled?
+In the separate example below the queue, why are only 15 of 20 shares filled?
 
 <h2 id="product-try">Try it</h2>
 

@@ -17,6 +17,12 @@ for (const locale of ["", "zh-CN/"]) {
     await expect(deep.locator('.path-summary [data-field="cash"] strong')).toHaveAttribute('data-value','5000');
     await plot.locator("button").last().click();
     await expect(page.locator(".pair-values b")).toHaveText(["+800", "-8000"]);
+    await page.locator(".branch-start").click();
+    await expect(page.locator(".learning-workbench")).toHaveAttribute("data-current-event","paths.thin.1");
+    await page.locator('[data-branch="feedback"]').click();
+    await expect(page.locator(".pair-values b")).toHaveText(["-100", "+1000"]);
+    await page.locator('[data-branch="market-up"]').click();
+    await expect(page.locator(".pair-values b")).toHaveText(["0", "-50"]);
     const width=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,viewport:innerWidth}));
     expect(width.scroll).toBeLessThanOrEqual(width.viewport+1);
   });

@@ -253,3 +253,36 @@ def test_fresh_policy_initial_config_and_roundtrip_required(tmp_path):
     policy.restore_state = lambda state: None
     with pytest.raises(ValueError, match="round-trip"):
         fork_session(parent, child, context=context, policy=policy)
+
+
+def test_batch_fork_reuses_boundary_and_isolates_children(tmp_path):
+    from dataclasses import replace
+
+    sessions, manifest, context = setup(tmp_path)
+    parent = sessions.open_session(manifest, context=context)
+    for _ in range(3):
+        parent.step()
+    before = parent.checkpoint()
+    children = [
+        (
+            child_manifest(manifest, int(parent.observe().as_of_ns), change=bool(i)),
+            replace(context, output_root=tmp_path / str(i)),
+            TargetWeights(),
+        )
+        for i in range(2)
+    ]
+    with pytest.raises(ValueError, match="fresh policy"):
+        sessions.fork_sessions(parent, [children[0], children[0]])
+    with pytest.raises(ValueError, match="overwrite"):
+        sessions.fork_sessions(parent, [children[0], (*children[0][:2], TargetWeights())])
+    forks = sessions.fork_sessions(parent, children)
+    untouched = forks[1].session.checkpoint()
+    for i, branch in enumerate(forks):
+        assert branch.receipt.parent_checkpoint_sha256 == hashlib.sha256(before).hexdigest()
+        full = sessions.open_session(
+            children[i][0], context=replace(context, output_root=tmp_path / f"full{i}")
+        )
+        assert result_to_json(branch.session.finish()) == result_to_json(full.finish())
+        if not i:
+            assert forks[1].session.checkpoint() == untouched
+    assert parent.checkpoint() == before

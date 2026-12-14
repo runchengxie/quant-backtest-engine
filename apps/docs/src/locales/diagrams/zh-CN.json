@@ -42,5 +42,10 @@
   "paths.scale": "持仓刻度为 0 至 {maximum} 股。圆点表示账户快照，竖线标出所选时刻。",
   "paths.first": "首次记录到持仓或现金差异",
   "paths.pair": "只看对比账户",
-  "paths.all": "展开四个账户"
+  "paths.all": "展开四个账户",
+  "paths.branch": "买到 100 股后，接下来会怎样？",
+  "paths.branchNote": "选择一条记录，与参与率 10% 的账户对照。这里的共同起点只表示当时的现金和股数相同。",
+  "paths.thin": "继续按原价买入",
+  "paths.market-up": "随后股价上涨",
+  "paths.feedback": "保留已买到的股份，不再加仓"
 }

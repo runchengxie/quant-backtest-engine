@@ -1098,3 +1098,19 @@
  .motion-stage .path-event-label {font-size:.7rem;white-space:nowrap;line-height:1.5}
  .path-scale {font-size:.75rem}
 }
+
+.path-branches {margin-block:2rem 1rem;border-top:1px solid var(--border);padding-top:1rem}
+.path-branches p {font-size:.86rem;color:var(--muted)}
+.path-branches button {font:inherit;font-size:.9rem;color:var(--ink);background:var(--paper);border:1px solid var(--border);padding:.7rem;cursor:pointer}
+.path-branches button:is(:hover,[aria-pressed=true]) {border-color:var(--accent);background:var(--surface)}
+.branch-start {display:block;margin:auto}
+.branch-choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;position:relative;padding-top:2rem}
+.branch-choices::before {content:"";position:absolute;inset:1rem calc(16.6667% - .33rem) auto;border-top:1px solid var(--accent)}
+.branch-choices button {display:grid;align-content:start;position:relative;gap:.25rem;font-variant-numeric:tabular-nums}
+.branch-choices button::before {content:"";position:absolute;bottom:100%;left:50%;height:1rem;border-left:1px solid var(--accent)}
+.branch-choices button:nth-child(2)::before {height:2rem}
+@media(max-width:600px) {
+  .branch-choices {grid-template-columns:1fr;padding:1rem 0 0 1rem;border-left:1px solid var(--accent)}
+  .branch-choices::before {display:none}
+  .branch-choices button::before,.branch-choices button:nth-child(2)::before {left:-1rem;top:50%;height:0;width:1rem;border-top:1px solid var(--accent)}
+}

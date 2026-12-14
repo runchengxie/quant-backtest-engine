@@ -301,3 +301,30 @@ def test_checkpoint_binding_distinguishes_underlying_policy_implementations(tmp_
         ref = receipt(context, attempt)["last_successful_checkpoint"]
         checkpoints.append(json.loads((context.output_root / ref["uri"]).read_bytes()))
     assert checkpoints[0]["binding_sha256"] != checkpoints[1]["binding_sha256"]
+
+
+def test_shared_tape_exact_legacy_and_incremental_hashes(tmp_path):
+    from quant_backtest_core.scenarios.causal import _MarketHistory
+    from quant_backtest_core.scenarios.contracts import digest, plain
+
+    case, context = session_fixture(tmp_path)
+    sibling, _ = session_fixture(tmp_path, "sibling")
+    policies = []
+
+    def factory(identity):
+        policies.append(CashRule())
+        return policies[-1]
+
+    attempts = run([case, sibling], context, factory)
+    assert all(a.status == "completed" for a in attempts)
+    assert policies[0].seen[0][1].bars[0] is policies[1].seen[0][1].bars[0]
+    for policy, attempt in zip(policies, attempts):
+        for (_, view), row in zip(policy.seen, receipt(context, attempt)["decisions"], strict=True):
+            assert row["market_sha256"] == digest(plain(view))
+            assert row["bars_sha256"] == digest(plain(view.bars))
+    tape = _MarketHistory([{"time": str(i), "symbol": "沪", "nested": [i]} for i in (5, 1, 3)])
+    for clock in ("0", "3", "5", "2", "4", "3"):
+        view, legacy, prefix = tape.observe(clock)
+        assert legacy == digest(plain(view))
+        assert prefix == digest(plain(view.bars))
+        assert all(int(b["time"]) <= int(clock) for b in view.bars)
