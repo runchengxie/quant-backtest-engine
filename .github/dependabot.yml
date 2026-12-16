@@ -8,6 +8,11 @@ updates:
       nautilus:
         patterns:
           - "nautilus-*"
+      cargo-patches:
+        patterns: ["*"]
+        # Keep individually reviewed lock updates eligible for the single-package gate.
+        exclude-patterns: ["anyhow", "serde", "serde_json", "sha2"]
+        update-types: ["patch"]
       nautilus-security:
         applies-to: security-updates
         patterns:
@@ -16,3 +21,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      action-patches:
+        patterns: ["*"]
+        update-types: ["patch"]
