@@ -4,7 +4,7 @@ How does waiting between purchases change the second fill price?
 
 <h2 id="product-try">Try it</h2>
 
-Start with 100 shares, 60 seconds, no permanent term and inspect recovery between the fills. Then select 100 shares, 10 seconds, no permanent term and compare the second fill. Both have unaffected price 10.
+Keep the trade size at 100 shares and the permanent component at zero. Compare a 60-second gap with a 10-second gap. Both start from an unaffected price of 10. Check the second fill, then look at how much impact remained just before it.
 
 <h2 id="product-read">Read the result</h2>
 

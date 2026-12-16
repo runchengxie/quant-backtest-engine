@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Documentation and interactive examples](https://runchengxie.github.io/quant-backtest-engine/)
 
-Replay historical market data and trading decisions to see what fills, what it costs, and how the account changes. Use the resulting holdings and available cash to make the next decision, or repeat the experiment under different execution conditions.
+Why does buying five shares cost CNY 50.35 when the best ask is CNY 10? In the example below, only two shares are available at that price. The other three cost CNY 10.10 each, and the account also pays a fee.
 
-This is a reusable backtest module for other projects. Supply your own strategy and data, then call it through Rust, the command line or Python. It runs independently of the companion research platform and job runner.
+Quant Backtest Engine replays your market data and orders, updating cash and holdings as trades fill. Use those balances for the next rebalance or change the trading conditions and compare how much of the same order fills. Run it from Rust, the CLI or Python without a separate research platform or job runner.
 
 ## What you can test
 
@@ -26,7 +26,9 @@ export CARGO_TARGET_DIR=/path/to/your/data/engine-build
 cargo run --locked -- depth tests/fixtures/depth.json
 ```
 
-The synthetic account starts with CNY 10,000 and buys five shares across two ask levels. After CNY 0.05 in fees, `account.cash` is `"9949.65"`. Inspect `account.fills`, order statuses and event receipts to follow the result. The example requires no downloaded market data.
+In `account.fills`, the two fills cost `2 × 10.00 + 3 × 10.10 = 50.30` yuan. Add the CNY 0.05 fee and subtract the total from CNY 10,000. Expect `account.cash` to be `"9949.65"`. Check order status and event receipts for the sequence of fills. The synthetic book ships with the repository.
+
+The [quick start](docs/quickstart.md) uses a separate USD account to check the net gain after a purchase and sale.
 
 For Python installation and verified source-built packages, follow [installation](docs/product/installation.md). The native adapter uses pinned NautilusTrader 0.66.0 for execution and accounting. Python also provides minute/daily execution, planning and scenario interfaces.
 

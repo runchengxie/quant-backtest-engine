@@ -1,14 +1,14 @@
 <h2 id="product-question">Question</h2>
 
-With cash of 14, which whole-share portfolios can you afford?
+You have CNY 14. A costs 6 per share and B costs 4. Can you afford one share of A and two of B?
 
 <h2 id="product-try">Try it</h2>
 
-Compare No minimum fee with Minimum fee 1. Step from Heuristic to Bounded optimum and inspect the full grid. A costs 6 and B costs 4. Each square represents one integer share pair, colored by recorded feasibility. Full 16-point grid uses another fixed target.
+Compare No minimum fee with Minimum fee 1. In each case step from Heuristic to Bounded optimum. The full grid uses a different fixed target. Each square shows a pair of share counts and its color indicates whether it fits the budget.
 
 <h2 id="product-read">Read the result</h2>
 
-Without a minimum fee, the bounded result holds one A and two B, using all cash. With a minimum fee, it holds one of each, pays fees of 2 and retains cash of 2. Buying more A leaves less cash for B. Minimum fees also change which portfolios fit the budget.
+Without a minimum fee, those three shares use exactly CNY 14. A minimum of CNY 1 on each of the two trades brings that purchase to CNY 16. The selected alternative buys one share of each for CNY 10, pays CNY 2 in fees and leaves CNY 2.
 
 Inspect the selected square and its neighbors for cash and feasibility. A midpoint between whole-share portfolios may require half a share, outside the allowed choices. This discrete restriction gives a nonconvex feasible set. There are no continuous trading choices between grid points. Read failed feasibility checks as rejected choices.
 

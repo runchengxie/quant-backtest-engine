@@ -1,12 +1,12 @@
 # quant-backtest-engine
 
-你可以把报价、订单和初始资金交给这个 Rust 回测库，也可以在命令行运行它。
-引擎把请求交给 NautilusTrader，由它处理撮合、成交费用和账户余额，再返回订单、成交和持仓结果。
-本项目负责检查输入，并把双方的数据格式互相转换。每份请求和结果都有版本号，调用方可以据此检查格式。
+[English](index.md)
 
-当前为实验版本，覆盖简化美元现金股票账户、L1 报价回放和市价单。
-新增目标权重计划工具和 v2 人民币/美元逐日账本，支持显式配置的 T+1、买入整手与报价权限。
-[公司行为与退市等迁移边界](migration/corporate-action-conformance.zh-CN.md)仍明确保留 Python 后端。
+买入 10 股，每股 10 美元，再按 12 美元全部卖出。股价差了 2 美元，账户里却只多了 19.78 美元。少的 0.22 美元，买入时付了 0.10，卖出时付了 0.12。
+
+在[快速开始](quickstart.zh-CN.md)里运行这笔合成交易，或直接[逐步回放](https://runchengxie.github.io/quant-backtest-engine/learn/zh-CN/flow/)。Rust 的 `run` 命令按最优买卖报价（L1）撮合这两笔市价单。要看不同价位各能买到多少股，请用 `depth` 回放多档盘口（L2）。
+
+Rust 接口检查输入并转换数据格式，NautilusTrader 负责撮合、计费和更新账户。请求和结果各有版本号。[目标权重工具](sizing.zh-CN.md)用于计算下单数量。[v2 逐日账本](sessions.zh-CN.md)支持人民币和美元账户，可配置 T+1、买入整手和报价权限。[公司行为和退市](migration/corporate-action-conformance.zh-CN.md)仍由对应的 Python 后端处理。
 
 [回测为什么不能只看一条净值线](backtesting-explained.zh-CN.md)用八个可交互的合成场景说明成交、成本、持仓选择与恢复。关闭 JavaScript 也能读到全部数值。
 
