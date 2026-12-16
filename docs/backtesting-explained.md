@@ -2,11 +2,12 @@
 
 [简体中文](backtesting-explained.zh-CN.md)
 
-A forecast becomes useful only when an affordable order can fill and the resulting account can support the next decision. A return curve hides much of that journey. Follow the quantities and cash below, then change one prepared scenario at a time.
+An order calls for 20 shares, but sellers offer only 15 within the limit. At the next rebalance, how many shares do you own and how much cash can you use? Eight synthetic examples trace the effects of fills, costs and holdings on later decisions.
 
-These examples were exported from the public implementations linked beside each scene. All inputs are synthetic. The optional Python Engine Core now owns execution, impact and bounded planning. Platform retains the null-signal teaching generator and descriptive risk analytics; the Rust example has its own narrower contract. The original [PR 19](https://github.com/runchengxie/quant-backtest-engine/pull/19) history and source attribution are retained; the current fixture was regenerated from merged providers without economic changes. Real order-book calibration, historical auction queues and prospective performance remain unverified.
+Charts loop when in view. Pause to step through the events, or use manual steps with reduced motion. The browser replays precomputed results. The tables work without JavaScript and preserve the exported digits. The data and model determine how precise an estimate is. These simulations do not calibrate live order books, reconstruct historical auction queues or establish future performance.
 
-The tables contain every prepared state, even without JavaScript. **Play** is optional; **Step** advances one event. Scenario choices replay separately generated owner results. The browser does not calculate fills or rerun a financial model. Monetary strings retain the owner's precision; a long decimal in a table is an exported numerical value, not additional economic accuracy.
+??? details "Where do the results come from?"
+    Each example links to its public implementation. The optional Python Engine Core handles execution, market impact and bounded planning. Platform supplies the null-signal generator and descriptive risk analysis. The Rust example has a separate contract. Regenerating the examples from the merged implementations left the financial results unchanged. See [PR 19](https://github.com/runchengxie/quant-backtest-engine/pull/19) for the original sources and credits.
 
 ## 1. From forecast to the next account
 

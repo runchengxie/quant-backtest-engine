@@ -1,16 +1,12 @@
 # quant-backtest-engine
 
-Pass quotes, orders and starting cash to this Rust library or run it from the command line.
-The engine calls NautilusTrader to simulate fills, calculate fees and update account
-balances, then returns orders, fills and positions. This project validates inputs
-and translates between the two interfaces. Requests and results carry schema
-versions so callers can check the format they receive.
+[简体中文](index.zh-CN.md)
 
-This experimental release supports synthetic USD cash equities, L1 quote ticks and market-order
-intents. A sizing utility and v2 CNY/USD session ledger add configured T+1, buy lots and quote
-permissions. Corporate actions retain the existing Python backend. See
-[target sizing](sizing.md), [session replay](sessions.md) and
-[migration limits](migration/corporate-action-conformance.md).
+Buy 10 shares at $10 each and sell them all at $12. The price move earns $20, but the account gains $19.78. The difference comes from two fees, $0.10 on the purchase and $0.12 on the sale.
+
+Run this synthetic trade in the [quick start](quickstart.md) or [step through the replay](https://runchengxie.github.io/quant-backtest-engine/learn/flow/). The Rust `run` command uses market orders and the best bid and ask (L1). To see how many shares fill at each price level, use `depth` for an L2 order book.
+
+The Rust adapter checks inputs and translates versioned requests and results. NautilusTrader matches orders, calculates fees and updates balances. Use [target sizing](sizing.md) to calculate order quantities. The [v2 session ledger](sessions.md) supports CNY and USD accounts with configurable T+1, buy lots and quote permissions. See the [Python backend limits](migration/corporate-action-conformance.md) for corporate actions and delistings.
 
 [Backtesting explained](backtesting-explained.md) follows a forecast through fills, costs, portfolio choices and recovery in eight interactive synthetic scenes. Every numeric state remains readable without JavaScript.
 

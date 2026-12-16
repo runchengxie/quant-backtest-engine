@@ -8,7 +8,7 @@ Step through all six portfolios and open the complete table. Compare Same-sample
 
 <h2 id="product-read">Read the result</h2>
 
-Trial six scores 0.015625 and is selected. One other score is −0.015625 and four are zero. The generator supplies no forecasting signal. Choosing by score on this small sample still selects a positive value.
+Trial six gained 1.5625% (0.015625 in the table). Of the other five, four broke even and one lost 1.5625%. The generator supplied no forecasting signal. In this sample, trying six portfolios and reporting the highest score still produced a gain.
 
 <h2 id="product-unknown">Evidence limits</h2>
 
