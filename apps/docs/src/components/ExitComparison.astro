@@ -53,7 +53,15 @@ const replay = route("lab", locale, "paths") + "#exit-lab";
         {sequence.map(step => <li><time>{step.time}</time>{step.text}</li>)}
       </ol>
     </aside>
-    <a href={replay}>{t("replay")} <span aria-hidden="true">↗</span></a>
+    <div class="exit-links">
+      <a href={route("lab",locale,"fills")} data-replay="lots">
+        <svg viewBox="0 0 32 28" width="29" height="25" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <path d="M2 9L17 2L30 8L15 15ZM2 14L15 20L30 13M2 19L15 25L30 18"/>
+        </svg>
+        {words["fills.open"]}
+      </a>
+      <a href={replay} data-replay="events">{t("replay")} <span aria-hidden="true">↗</span></a>
+    </div>
   </div>
   <figure class="exit-chart" aria-labelledby="exit-axis">
     <fieldset>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import data from "../data/exit-lab.json";
 import { editorial } from "../lib/editorial";
+import { route } from "../lib/routes";
 import "../styles/decision.css";
 
 const paths = [...new Set(data.rows.map(r => r.path))];
@@ -85,5 +86,6 @@ export default function ExitLab({locale}:{locale:string}) {
         <tbody>{data.split.map(r=><tr key={r.name}><th scope="row">{r.name}</th><td>{r.request}</td><td>{r.internal}</td><td>{r.market}</td><td>{r.single}</td></tr>)}</tbody>
       </table><p>{t("tie")}</p>
     </details>
+    <p><a href={route("lab",locale,"fills")}>{labels["fills.open"]} ↗</a></p>
   </section>;
 }

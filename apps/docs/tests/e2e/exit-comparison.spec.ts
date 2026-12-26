@@ -46,7 +46,7 @@ for (const locale of ["en", "zh-CN"]) {
     await expect(selected).toHaveAttribute("id", "balances-4");
     await chart.locator("summary").click();
     await expect(chart.locator("details")).toContainText("10%");
-    await page.locator(".exit-copy a").click();
+    await page.locator('[data-replay="events"]').click();
     await expect(page).toHaveURL(/paths\/#exit-lab$/);
     await expect(page.locator("#exit-lab [data-left]")).toHaveAttribute("data-left", "400");
   });

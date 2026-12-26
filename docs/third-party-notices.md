@@ -17,6 +17,14 @@ source or binaries, including LGPL/GPL texts and corresponding-source obligation
 The GNU LGPL version 3 text is in [LICENSE](https://github.com/runchengxie/quant-backtest-engine/blob/main/LICENSE). Its referenced GNU GPL version 3 text
 is in [COPYING](https://github.com/runchengxie/quant-backtest-engine/blob/main/COPYING). These files do not transfer third-party copyright to this project.
 
+## Three.js in the fill replay
+
+The separate [fill replay](https://runchengxie.com/quant-backtest-engine/lab/fills/) uses
+[Three.js 0.188.0](https://github.com/mrdoob/three.js/tree/r188) to project synthetic
+trades onto an SVG drawing. The page includes the
+[MIT notice](https://github.com/runchengxie/quant-backtest-engine/blob/main/apps/docs/src/third-party/three-LICENSE.txt).
+Copyright © 2010-2026 three.js authors.
+
 ## Extracted quant-platform leaves
 
 The Python core contains source, tests and documentation extracted from

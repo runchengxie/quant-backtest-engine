@@ -68,6 +68,7 @@
     "lab/cost/": "lab/zh-CN/cost/",
     "lab/lots/": "lab/zh-CN/lots/",
     "lab/paths/": "lab/zh-CN/paths/",
+    "lab/fills/": "lab/zh-CN/fills/",
     "lab/selection/": "lab/zh-CN/selection/",
     "lab/risk/": "lab/zh-CN/risk/",
     "product/execution-fidelity/": "product/execution-fidelity.zh-CN/",
