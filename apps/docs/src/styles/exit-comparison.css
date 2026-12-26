@@ -149,3 +149,16 @@ html:lang(zh-CN) .exit-copy em { font-style: normal; }
   .exit-timing li { font-size: clamp(.7rem, 3vw, .78rem); }
   .exit-balances tbody th { text-wrap: balance; }
 }
+
+.exit-links { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.65rem; }
+.exit-links a[data-replay="lots"] {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: var(--ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--ink);
+  padding-block: .35rem;
+}
+.exit-links [data-replay="lots"] svg,
+.exit-links a[data-replay="lots"]:hover { color: var(--exit-red); }

@@ -1,0 +1,10 @@
+---
+import SiteLayout from "../../../layouts/SiteLayout.astro";
+import ExecutionReplay from "../../../components/ExecutionReplay.astro";
+import { route } from "../../../lib/routes";
+import { editorial } from "../../../lib/editorial";
+const locale = "zh-CN";
+---
+<SiteLayout locale={locale} title={editorial(locale)["fills.title"]} counterpart={route("lab", "en", "fills")}>
+  <ExecutionReplay locale={locale}/>
+</SiteLayout>

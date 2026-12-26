@@ -11,6 +11,13 @@ Cargo.lock 保存固定版本和校验和，各传递依赖保留各自许可证
 LGPL 与其引用的 GPL 原文分别保留在仓库根目录的 LICENSE 与 COPYING。
 完整英文声明见[Third-party notices](third-party-notices.md)。
 
+## 成交回放中的 Three.js
+
+独立的[成交回放页](https://runchengxie.com/quant-backtest-engine/lab/zh-CN/fills/)使用
+[Three.js 0.188.0](https://github.com/mrdoob/three.js/tree/r188) 将模拟成交投影到 SVG 图中。
+页面附有完整的 [MIT 许可声明](https://github.com/runchengxie/quant-backtest-engine/blob/main/apps/docs/src/third-party/three-LICENSE.txt)。
+Copyright © 2010-2026 three.js authors.
+
 ## 从 quant-platform 提取的叶子模块
 
 Python core 包含从

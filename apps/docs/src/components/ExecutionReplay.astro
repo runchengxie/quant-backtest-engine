@@ -1,0 +1,23 @@
+---
+import threeLicense from "../third-party/three-LICENSE.txt?raw";
+import LotReplay from "./lots/LotReplay";
+import { editorial } from "../lib/editorial";
+import { home,route } from "../lib/routes";
+const {locale}=Astro.props;
+const words=editorial(locale);
+---
+<section class="lot-story" aria-labelledby="lot-title">
+  <div class="lot-kicker">
+    <span>{words["fills.series"]}</span>
+    <a href={home(locale)}>← {words["fills.compare"]}</a>
+  </div>
+  <h1 id="lot-title">{words["fills.title"]}</h1>
+  <p>{words["fills.intro"]}</p>
+  <noscript>{words["fills.static"]}</noscript>
+  <LotReplay client:load locale={locale}/>
+  <div class="lot-links">
+    <a href={route("lab",locale,"paths")+"#exit-lab"}>{words["home.replay"]} ↗</a>
+    <a href="https://github.com/runchengxie/quant-backtest-engine/blob/main/apps/docs/src/data/exit-lab.json">{words["fills.data"]} ↗</a>
+    <details><summary>Three.js r188 · MIT</summary><pre lang="en">{threeLicense}</pre></details>
+  </div>
+</section>
