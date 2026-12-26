@@ -2,20 +2,28 @@
 import {route,base} from '../lib/routes';
 import {editorial} from '../lib/editorial';
 import {mechanisms,frameworkReferences} from '../lib/mechanisms';
+import ExitComparison from './ExitComparison.astro';
 import FrameworkFlow from './FrameworkFlow.astro';
 import '../styles/mechanisms.css';
 const {locale='en',landing=false}=Astro.props;const e=editorial(locale);
 const reference=(path:string)=>base+path+(locale==='zh-CN'?'.zh-CN':'')+'/';
 ---
-<section class="editorial-introduction">
-  <p class="learning-kicker">{e['home.eyebrow']}</p>
-  <h1 id="product-learning">{e[landing?'home.title':'learn.title']}</h1>
-  <p class="editorial-lede">{e[landing?'home.intro':'learn.intro']}</p>
-  {landing && <div class="editorial-actions">
-    <a class="learning-button" href={route('learn',locale,'paths')}>{e['home.paths']}</a>
-    <a href={reference('quickstart')}>{e['home.start']}</a>
-    <a href={route('reference',locale)}>{e['home.reference']}</a></div>}
-</section>
+{landing ? (
+  <>
+    <ExitComparison locale={locale} />
+    <nav class="editorial-actions execution-actions" aria-label={e['home.explore']}>
+      <a href={route('learn',locale,'paths')}>{e['home.paths']}</a>
+      <a href={reference('quickstart')}>{e['home.start']}</a>
+      <a href={route('reference',locale)}>{e['home.reference']}</a>
+    </nav>
+  </>
+) : (
+  <section class="editorial-introduction">
+    <p class="learning-kicker">{e['home.eyebrow']}</p>
+    <h1 id="product-learning">{e['learn.title']}</h1>
+    <p class="editorial-lede">{e['learn.intro']}</p>
+  </section>
+)}
 {landing && <FrameworkFlow locale={locale}/>}
 <p><a href={route('lab',locale,'paths')}>{e['lab.link']} →</a></p>
 <section class="mechanism-index" aria-labelledby="chapter-heading"><h2 id="chapter-heading">{e['home.chapters']}</h2><ol>{mechanisms.map((m,index)=><li data-mechanism={m.id}><span class="chapter-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span><div><h3>{e[`mechanism.${m.id}.title`]}</h3><p>{e[`mechanism.${m.id}.summary`]}</p><details><summary>{e['mechanism.details']}</summary><p class="mechanism-scope">{e[`mechanism.${m.id}.scope`]}</p></details><div class="mechanism-links"><a href={route('learn',locale,m.scene)}>{e['mechanism.demo']}</a><a href={reference(m.reference)}>{e['mechanism.reference']}</a></div></div></li>)}</ol></section>

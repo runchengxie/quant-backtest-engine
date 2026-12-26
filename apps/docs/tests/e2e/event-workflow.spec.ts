@@ -56,7 +56,9 @@ for (const locale of ["", "zh-CN/"]) {
       "data-fill-quantity",
       "2",
     );
-    await page.locator(".event-preset select").selectOption("late");
+    const preset = page.locator(".event-preset");
+    expect(await preset.evaluate(label => label.scrollWidth <= label.clientWidth)).toBe(true);
+    await preset.locator("select").selectOption("late");
     for (let i = 0; i < 3; i++)
       await root.locator("[data-step-action=next]").click();
     await expect(root.locator("[data-order=own]")).toBeVisible();

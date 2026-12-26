@@ -1,0 +1,117 @@
+---
+import recorded from "../data/exit-lab.json";
+import { editorial } from "../lib/editorial";
+import { route } from "../lib/routes";
+import "../styles/exit-comparison.css";
+
+const { locale } = Astro.props;
+const words = editorial(locale);
+const t = (name: string) => words["home." + name];
+const dayLabel = (day: number) => t("day").replace("{n}", String(day));
+const price = new Intl.NumberFormat(locale, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const quantity = new Intl.NumberFormat(locale);
+const paths = ["normal", "thin", "locked"] as const;
+const series = paths.map(path => {
+  const matches = recorded.rows.filter(r => r.action === "sell" && r.path === path);
+  if (matches.length !== 1 || matches[0].days.length !== 5) {
+    throw new Error("Expected one five-day exit trace for " + path);
+  }
+  return matches[0];
+});
+const [normal, thin] = series;
+const clock = new Intl.DateTimeFormat(locale, {
+  timeZone: "Asia/Shanghai", hourCycle: "h23", hour: "2-digit", minute: "2-digit"
+});
+const [decision, first, second] = thin.days[0].events;
+const formatTime = (ts: string) => clock.format(Number(BigInt(ts) / 1_000_000n));
+const start = normal.days[0].order;
+const count = normal.days.length;
+// Plot the opening order and recorded day-end positions. Interpolate no account amounts.
+const points = series.map(row => [start, ...row.days.map(day => day.left)]
+  .map((left, i) => ({ x: i * 100 / count, y: (start - left) * 100 / start })));
+const line = (coords: typeof points[number]) => coords.map(p => p.x + "," + p.y).join(" ");
+const ticks = [1000, 800, 600, 400, 200, 0];
+// The fixture sets the eligibility boundary one minute after the decision.
+const sequence = [
+  {time: formatTime(decision.ts), text: t("target")},
+  {time: "09:31", text: t("eligible")},
+  ...[first, second].map(event => ({
+    time: formatTime(event.ts), text: t("sold").replace("{n}", quantity.format(event.filled))
+  }))
+];
+const replay = route("lab", locale, "paths") + "#exit-lab";
+---
+<section class="exit-study" aria-labelledby="product-learning">
+  <div class="exit-copy">
+    <p class="exit-kicker">{t("plate")}</p>
+    <h1 id="product-learning">{t("title")} <em>{t("question")}</em></h1>
+    <p>{t("intro")}</p>
+    <p class="exit-takeaway">{t("finding")}</p>
+    <aside class="exit-timing" aria-labelledby="exit-clock">
+      <p id="exit-clock">{t("clock")}</p>
+      <ol>
+        {sequence.map(step => <li><time>{step.time}</time>{step.text}</li>)}
+      </ol>
+    </aside>
+    <a href={replay}>{t("replay")} <span aria-hidden="true">↗</span></a>
+  </div>
+  <figure class="exit-chart" aria-labelledby="exit-axis">
+    <fieldset>
+      <legend id="exit-axis">{t("axis")}</legend>
+      <span class="exit-hint">{t("choose")}</span>
+      <div class="exit-graph">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <pattern id="exit-hatch" width="2" height="4" patternUnits="userSpaceOnUse">
+              <path d="M0 4L2 0" stroke="var(--exit-red)" stroke-width=".8" vector-effect="non-scaling-stroke"/>
+            </pattern>
+          </defs>
+          {ticks.map(tick => <line x1="0" x2="100" y1={(start-tick)*100/start} y2={(start-tick)*100/start}
+            stroke="var(--border)" vector-effect="non-scaling-stroke"/>)}
+          <polygon fill="url(#exit-hatch)" opacity=".55" points={line([...points[2], ...points[1].slice().reverse()])}/>
+          {points.map((path, i) => <polyline class={paths[i]} points={line(path)} fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>)}
+        </svg>
+        {ticks.map(tick => <span class="exit-tick" aria-hidden="true"
+          style={{top: (start-tick)*100/start + "%"}}>{quantity.format(tick)}</span>)}
+        <span class="exit-origin" aria-hidden="true">{t("startMark")}</span>
+        {normal.days.map((_, i) => (
+          <label class="exit-column" style={{left: points[0][i+1].x + "%"}}>
+            <input type="radio" name="exit-close" value={i+1} checked={i+1 === count}
+              aria-label={dayLabel(i+1)} aria-controls={"balances-" + (i+1)}/>
+            <span class="exit-day">{dayLabel(i+1)}</span>
+            {series.map((row, j) => <i class={row.path} aria-hidden="true"
+              style={{top: points[j][i+1].y + "%"}}/>)}
+          </label>
+        ))}
+      </div>
+      <div class="exit-balances" aria-live="polite" aria-atomic="true">
+        {normal.days.map((_, i) => (
+          <table id={"balances-" + (i+1)}>
+            <caption>
+              {dayLabel(i+1)} · {t("price").replace("{price}", price.format(normal.days[i].events.at(-1)!.price / 100))}
+              <span>{t("note." + (i+1))}</span>
+            </caption>
+            <thead><tr>{["name", "shares", "cash", "nav"].map(k => <th scope="col">{t(k)}</th>)}</tr></thead>
+            <tbody>{series.map(row => (
+              <tr data-path={row.path}>
+                <th scope="row"><span class={row.path} aria-hidden="true"></span>{t(row.path)}</th>
+                <td>{quantity.format(row.days[i].left)}</td>
+                <td>{price.format(row.days[i].cash / 100)}</td>
+                <td>{price.format(row.days[i].nav / 100)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        ))}
+      </div>
+    </fieldset>
+    <figcaption>
+      {t("strip")}
+      <details>
+        <summary>{t("assumptions")}</summary>
+        <p>{t("example")}</p>
+        <p>{t("limit")}</p>
+      </details>
+    </figcaption>
+  </figure>
+</section>
