@@ -49,11 +49,13 @@
 }
 .event-preset {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1rem;
+  gap: 0.4rem 1rem;
   font-size: 0.85rem;
 }
 .event-preset select {
+  min-width: 0;
   font: inherit;
   color: var(--ink);
   background: var(--panel);

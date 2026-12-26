@@ -1,0 +1,151 @@
+.exit-study {
+  --exit-red: #a23420;
+  --exit-blue: #436579;
+  --exit-serif: Georgia, "Times New Roman", "Noto Serif CJK SC", "Songti SC", SimSun, serif;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  align-items: start;
+  gap: clamp(2rem, 5vw, 5rem);
+  padding: clamp(1.55rem, 3vw, 3rem) 0 2rem;
+}
+html[data-theme="dark"] .exit-study { --exit-red: #ff9b81; --exit-blue: #9dc5d4; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) .exit-study { --exit-red: #ff9b81; --exit-blue: #9dc5d4; }
+}
+.exit-copy .exit-kicker {
+  color: var(--muted); text-transform: uppercase; letter-spacing: .13em;
+  font-size: .73rem; margin: 0 0 1.6rem; white-space: pre-wrap;
+}
+.exit-copy h1 {
+  font: 500 clamp(2rem, 3.75vw, 3.25rem)/1.08 var(--exit-serif);
+  letter-spacing: -.04em; margin: 0 0 1.65rem; text-wrap: balance;
+}
+.exit-copy h1 em { display: block; color: var(--exit-red); font-synthesis: style; }
+html:lang(zh-CN) .exit-copy h1 { font-weight: 650; line-height: 1.28; letter-spacing: -.02em; }
+html:lang(zh-CN) .exit-copy em { font-style: normal; }
+.exit-copy > p { max-width: 34em; color: var(--muted); line-height: 1.85; margin: 0 0 1.2rem; }
+.exit-copy .exit-takeaway { color: var(--ink); }
+.exit-copy a { color: var(--exit-red); font-weight: 600; text-underline-offset: .32em; font-size: .93rem; }
+.exit-copy a span { margin-left: .3em; }
+.exit-chart { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.exit-chart fieldset { position: relative; min-width: 0; margin: 0; padding: 0; border: none; }
+.exit-chart legend { padding: 0; float: left; font-size: .94rem; font-weight: 600; }
+.exit-hint { float: right; font-size: .77rem; color: var(--muted); line-height: 1.7rem; }
+.exit-graph {
+  clear: both; position: relative; height: clamp(10.5rem, 18vw, 14rem);
+  margin: 3.6rem 2.5rem 3.5rem 3.25rem; font-size: .77rem;
+}
+.exit-graph svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.exit-chart .normal { color: var(--ink); }
+.exit-chart .thin { color: var(--exit-blue); }
+.exit-chart .locked { color: var(--exit-red); }
+.exit-graph polyline.thin { stroke-dasharray: 6 4; }
+.exit-tick { position: absolute; right: calc(100% + .75rem); transform: translateY(-50%); color: var(--muted); }
+.exit-column {
+  position: absolute; inset-block: 0; width: 20%; transform: translateX(-50%); cursor: pointer;
+  touch-action: manipulation;
+}
+.exit-column input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.exit-column::before {
+  content: ""; position: absolute; left: 50%; top: -5px; bottom: -6px; border-left: 1px dotted var(--border);
+}
+.exit-column:hover::before, .exit-column:has(:checked)::before { border-color: var(--muted); }
+.exit-day, .exit-origin {
+  position: absolute; top: calc(100% + .45rem); left: 50%; transform: translateX(-50%);
+  line-height: 2rem; white-space: nowrap; text-align: center; min-width: 3.2rem; color: var(--muted);
+}
+.exit-origin { left: 0; }
+.exit-day { border-bottom: 2px solid transparent; }
+.exit-column:hover .exit-day { color: var(--ink); border-color: var(--ink); }
+.exit-column input:checked + .exit-day { color: var(--exit-red); border-color: currentColor; font-weight: 700; }
+.exit-column input:focus-visible + .exit-day { outline: 2px solid var(--ink); outline-offset: 2px; }
+.exit-column i, .exit-balances th span::before {
+  position: absolute; width: .55rem; height: .55rem; left: 50%; transform: translate(-50%, -50%);
+  background: var(--paper); border: 2px solid currentColor; border-radius: 50%;
+}
+.exit-column .normal, .exit-balances .normal::before { border-radius: 0; background: currentColor; }
+.exit-column .thin, .exit-balances .thin::before { transform: translate(-50%, -50%) rotate(45deg); border-radius: 0; }
+.exit-column .locked, .exit-balances .locked::before { background: currentColor; }
+.exit-column:has(:checked) i { box-shadow: 0 0 0 2px var(--paper), 0 0 0 3px currentColor; }
+.exit-column:last-child .thin { background: transparent; border-width: 1.5px; width: 1rem; height: 1rem; }
+.exit-column:last-child i:not(.locked) { box-shadow: none; }
+.exit-column i { box-sizing: border-box; }
+.exit-balances table { display: none; border-collapse: collapse; width: 100%; font-size: .86rem; line-height: 1.45; }
+.exit-chart fieldset:has(input[value="1"]:checked) #balances-1,
+.exit-chart fieldset:has(input[value="2"]:checked) #balances-2,
+.exit-chart fieldset:has(input[value="3"]:checked) #balances-3,
+.exit-chart fieldset:has(input[value="4"]:checked) #balances-4,
+.exit-chart fieldset:has(input[value="5"]:checked) #balances-5 { display: table; }
+.exit-balances :is(th, td) {
+  text-align: right; font-weight: 400; padding: .6rem 0 .6rem .5rem;
+  border: 0; border-bottom: 1px solid var(--border); white-space: nowrap;
+}
+.exit-balances th:first-child { text-align: left; white-space: normal; }
+.exit-balances thead th:first-child { padding-left: 0; }
+.exit-balances thead th { font-size: .77rem; color: var(--muted); border-bottom-color: var(--ink); }
+.exit-balances tbody th { position: relative; padding-left: 2.6rem; }
+.exit-balances tbody td:nth-child(2) { font-weight: 650; }
+.exit-balances tbody tr[data-path="locked"] td:nth-child(2) { color: var(--exit-red); }
+.exit-balances th span { position: absolute; left: 0; top: 50%; width: 1.85rem; border-top: 2px solid; }
+.exit-balances th span::before { content: ""; top: -1px; }
+.exit-balances th .thin { border-top-style: dashed; }
+.exit-balances caption {
+  caption-side: bottom; padding-top: .9rem; font-size: .85rem; text-align: left;
+  line-height: 1.65; font-weight: 600; color: var(--ink);
+}
+.exit-balances caption span { margin-inline-start: .6rem; font-weight: 400; }
+.exit-chart figcaption { color: var(--muted); font-size: .8rem; margin-top: .45rem; line-height: 1.7; }
+.exit-chart details { margin-top: .45rem; }
+.exit-chart summary { color: var(--ink); cursor: pointer; }
+.exit-chart details p { font-size: .9rem; }
+.editorial-actions.execution-actions {
+  border-top: 1px solid var(--border); margin: 0; padding: 1.2rem 0;
+  gap: .6rem 2rem; font-size: .92rem;
+}
+@media (max-width: 58rem) {
+  .exit-study { display: block; padding-block: 1.8rem; }
+  .exit-copy { max-width: 41rem; }
+  .exit-copy h1 { font-size: clamp(2.1rem, 7.8vw, 3.2rem); margin-bottom: 1.1rem; }
+  .exit-copy .exit-kicker { margin-bottom: 1rem; }
+  .exit-copy > p { margin-bottom: .85rem; font-size: .94rem; line-height: 1.68; }
+  .exit-chart { margin-top: 2rem; }
+}
+@media (max-width: 38rem) {
+  .exit-graph { margin-inline: 2.55rem 1.7rem; }
+  .exit-balances caption span { display: block; margin-left: 0; }
+  .exit-day, .exit-origin { font-size: .72rem; min-width: 2.25rem; }
+  .exit-tick { right: calc(100% + .4rem); font-size: .7rem; }
+  .exit-balances table { font-size: clamp(.7rem, 3.4vw, .82rem); }
+  .exit-balances thead th { font-size: .7rem; }
+  .exit-balances tbody th { padding-left: 1.15rem; }
+  .exit-balances th span { width: .9rem; }
+  .exit-balances :is(th,td) { padding-left: .32rem; }
+}
+@media (forced-colors: active) {
+  .exit-column input:checked + .exit-day { outline: 2px solid Highlight; }
+}
+
+/* A separate first-day example, in event order rather than elapsed time. */
+.exit-timing { margin: 2rem 0 1.55rem; }
+.exit-timing p { margin: 0 0 .6rem; color: var(--muted); font-size: .8rem; }
+.exit-timing ol { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0; list-style: none; padding: 0; }
+.exit-timing li { font-size: .78rem; line-height: 1.45; color: var(--muted); }
+.exit-timing time {
+  position: relative; display: block; font: 500 1.24rem/1.4 var(--exit-serif);
+  font-variant-numeric: tabular-nums; color: var(--ink); padding-bottom: .5rem; margin-bottom: .75rem;
+  border-bottom: 1px solid var(--border);
+}
+.exit-timing time::after {
+  content: ""; position: absolute; bottom: -4px; left: 0; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--ink);
+}
+.exit-timing li:nth-last-child(-n+2) time::after { background: var(--exit-red); }
+@media (max-width: 58rem) {
+  .exit-study { display: flex; flex-direction: column; gap: 0; }
+  .exit-copy { display: contents; }
+  .exit-chart { order: 1; margin-top: 1.4rem; width: 100%; }
+  .exit-timing { order: 2; width: min(100%, 30rem); margin-block: 1.5rem .7rem; }
+  .exit-copy a { order: 3; margin-top: .65rem; }
+  .exit-timing li { font-size: clamp(.7rem, 3vw, .78rem); }
+  .exit-balances tbody th { text-wrap: balance; }
+}
