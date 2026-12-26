@@ -1,5 +1,6 @@
 {
   "home.eyebrow": "Quant Backtest Engine",
+  "home.description": "Three accounts try to sell 1,000 shares over five simulated days. Compare cash and remaining shares as volume falls and trading restrictions change.",
   "home.title": "How long to sell",
   "home.intro": "Three accounts each start with 1,000 shares and CNY 45. Each tries to sell out. Prices follow the same path. Only volume and trading restrictions change.",
   "home.question": "1,000 shares?",
@@ -149,6 +150,7 @@
   "fills.open": "Replay the lots in 3D",
   "fills.series": "Execution lab   /   Synthetic replay",
   "fills.compare": "Compare positions",
+  "fills.description": "Replay three simulated accounts in 3D. Change the sell order or market conditions to see when each lot sells and how unsold shares affect account value.",
   "fills.title": "When does each lot sell?",
   "fills.intro": "Each account starts with ten lots. Each sale moves a ticket from Held to the day that lot sold.",
   "fills.static": "This is the final observation for Sell all now. Enable JavaScript to replay the fills.",

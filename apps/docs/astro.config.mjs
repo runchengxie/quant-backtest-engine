@@ -7,9 +7,10 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 execFileSync(process.execPath, [root + "scripts/build/frontend_security.cjs", "verify", root + "apps/docs"], { stdio: "pipe" });
 const input = process.env.SITE_INPUT_DIR;
 const out = process.env.ASTRO_OUT_DIR;
+const routes = JSON.parse(readFileSync(root + "docs/site/route-ownership.json", "utf8"));
 export default defineConfig({
-  site: "https://runchengxie.github.io",
-  base: "/quant-backtest-engine/",
+  site: routes.origin,
+  base: routes.base,
   output: "static",
   publicDir: input ? input + "/public" : "./public",
   trailingSlash: "always",

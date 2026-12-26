@@ -1,7 +1,7 @@
 {
   "schema": "engine-site-routes.v1",
   "base": "/quant-backtest-engine/",
-  "origin": "https://runchengxie.github.io",
+  "origin": "https://runchengxie.com",
   "replaced_html": [
     "index.html",
     "index.zh-CN/index.html"
