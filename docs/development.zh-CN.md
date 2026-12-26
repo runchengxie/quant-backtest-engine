@@ -2,7 +2,7 @@
 
 [English](development.md)
 
-构建、环境、缓存和结果放在检出目录之外。Rust 要求1.99.0+，NautilusTrader 固定为0.66.0。网站现在由 Astro 统一生成：参考文档与互动教学共享页面框架、语言切换和同一个发布产物。
+构建、环境、缓存和结果放在检出目录之外。Rust 要求 1.99.0+，NautilusTrader 固定为 0.66.0。网站现在由 Astro 统一生成：参考文档与互动教学共享页面框架、语言切换和同一个发布产物。
 
 ## 引擎检查
 
@@ -10,17 +10,20 @@
 
 ## Astro 网站
 
-使用 Node26.13.0、npm12.2.2 和已提交的前端锁。Python3.13 准备可信文章内容与引擎产出的教学证据，整站由 Astro 渲染，金融结果由引擎计算。正式构建不安装或运行 MkDocs。保留固定版本的 Python-Markdown / PyMdown，是为了兼容已有 Markdown 方言和精确的旧标题锚点；所有 HTML 路由、页面布局及最终生成均由 Astro 负责。
+使用 Node 26.13.0、npm 12.2.2 和已提交的前端锁。Python 3.13 准备可信文章内容与引擎产出的教学证据，整站由 Astro 渲染，金融结果由引擎计算。正式构建不安装或运行 MkDocs。保留固定版本的 Python-Markdown / PyMdown，是为了兼容已有 Markdown 方言和精确的旧标题锚点；所有 HTML 路由、页面布局及最终生成均由 Astro 负责。
 
 在外部环境用 `uv pip sync --require-hashes` 安装 `docs/requirements/docs.lock` 和 `learning.lock`。前端依赖按不变的 `apps/docs/package-lock.json` 安装到任务独占目录，再把 `node_modules` 链接到 `apps/docs/`；Astro 生成文件和缓存也放在外部，不能与其他并行任务共用可写缓存。
 
-完整命令见英文页；核心构建顺序如下，准备与输出目录必须是新的：
+在仓库根目录运行以下命令。每次构建都要使用新的输入和输出目录。完整检查见[英文指南](development.md)。
 
 ```sh
 export PYTHON="$TASK_DATA/docs-env/bin/python"
 export SITE_INPUT_DIR="$TASK_DATA/reference-input"
 export ASTRO_OUT_DIR="$TASK_DATA/site-astro"
 export ASTRO_CACHE_DIR="$TASK_DATA/astro-cache"
+node scripts/build/frontend_security.cjs patch apps/docs
+node --test scripts/build/test_frontend_security.cjs
+"$PYTHON" -m unittest discover -s scripts/build -p 'test_method_*.py'
 "$PYTHON" scripts/build/prepare_reference.py --output "$SITE_INPUT_DIR"
 npm --prefix apps/docs run build
 "$PYTHON" scripts/build/assemble_site.py --astro "$ASTRO_OUT_DIR" --learning docs/assets/learning --routes docs/site/route-ownership.json --output "$TASK_DATA/site-assembled"
