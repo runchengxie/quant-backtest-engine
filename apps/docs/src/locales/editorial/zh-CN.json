@@ -1,5 +1,6 @@
 {
   "home.eyebrow": "Quant Backtest Engine",
+  "home.description": "三个账户各持有 1,000 股，股价走势相同。通过五天的模拟交易，比较缩量和跌停如何影响卖出进度、现金与账户总值。",
   "home.title": "卖出 1,000 股，",
   "home.intro": "三个账户各有 1,000 股和 45 元现金，每天都尝试清仓。股价走势相同，只改变成交量和交易限制。",
   "home.question": "要用几天？",
@@ -149,6 +150,7 @@
   "fills.open": "进入三维成交回放",
   "fills.series": "成交实验   /   合成回放",
   "fills.compare": "对照持仓曲线",
+  "fills.description": "逐笔回放三个模拟账户的委托与成交。切换卖法和行情，看看哪些股票还没卖掉，以及它们如何计入账户总值。",
   "fills.title": "这十手股票，哪天卖完？",
   "fills.intro": "三个账户各有十手股票。每卖出一手，一张票就从左边的持仓移到成交当天。",
   "fills.static": "这里展示立即全卖方案的最后一条记录。启用 JavaScript 可回放成交。",

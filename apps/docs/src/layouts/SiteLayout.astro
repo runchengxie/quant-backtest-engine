@@ -5,12 +5,23 @@ import {base,home,route} from '../lib/routes';
 import {catalog,manifestHash} from '../lib/data';
 import {referencePages} from '../lib/reference';
 import {referenceUI} from '../lib/reference-ui';
-const {locale='en',title,counterpart,reference=false}=Astro.props;
+const {locale='en',title,counterpart,reference=false,description}=Astro.props;
+const pageTitle = title + ' · quant-backtest-engine';
+const canonical = description ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 const c=catalog(locale),r=referenceUI(locale);
 ---
 <!doctype html>
 <html lang={locale}>
-<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><meta name="color-scheme" content="light dark"/><meta name="learning-manifest" content={manifestHash}/><link rel="stylesheet" href={base+'stylesheets/method-replay.css'}/><title>{title} · quant-backtest-engine</title><link rel="alternate" hreflang={locale==='en'?'zh-CN':'en'} href={counterpart}/></head>
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width"/><meta name="color-scheme" content="light dark"/><meta name="learning-manifest" content={manifestHash}/><link rel="stylesheet" href={base+'stylesheets/method-replay.css'}/><title>{pageTitle}</title>
+{description && <>
+  <meta name="description" content={description}/>
+  <link rel="canonical" href={canonical}/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:title" content={pageTitle}/>
+  <meta property="og:description" content={description}/>
+  <meta property="og:url" content={canonical}/>
+</>}
+<link rel="alternate" hreflang={locale==='en'?'zh-CN':'en'} href={counterpart}/></head>
 <body>
 <a class="learning-skip" href="#product-main">{r.skip}</a>
 <header class="learning-header"><a class="learning-brand" href={home(locale)}>quant-backtest-engine</a><nav aria-label={r.navigation}><a data-site-nav href={route('learn',locale)}>{c['learning.learn']}</a><a data-site-nav href={route('reference',locale)}>{c['learning.reference']}</a>{reference&&<button id="reference-language" aria-controls="reference-language-link" aria-label={r.selectLanguage}>{r.language}</button>}<a id={reference?'reference-language-link':undefined} hreflang={locale==='en'?'zh-CN':'en'} data-site-locale={locale==='en'?'zh-CN':'en'} href={counterpart}>{locale==='en'?'简体中文':'English'}</a><button id="product-theme" aria-label={c['learning.theme']}>{c['learning.theme']}</button></nav></header>

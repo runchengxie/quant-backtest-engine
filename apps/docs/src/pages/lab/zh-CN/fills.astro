@@ -4,7 +4,8 @@ import ExecutionReplay from "../../../components/ExecutionReplay.astro";
 import { route } from "../../../lib/routes";
 import { editorial } from "../../../lib/editorial";
 const locale = "zh-CN";
+const words = editorial(locale);
 ---
-<SiteLayout locale={locale} title={editorial(locale)["fills.title"]} counterpart={route("lab", "en", "fills")}>
+<SiteLayout locale={locale} title={words["fills.title"]} description={words["fills.description"]} counterpart={route("lab", "en", "fills")}>
   <ExecutionReplay locale={locale}/>
 </SiteLayout>
