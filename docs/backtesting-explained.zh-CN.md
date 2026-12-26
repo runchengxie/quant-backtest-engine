@@ -144,7 +144,7 @@ large 预设同时改变数量（100 股变为 200 股）和间隔（60 秒变�
 ```bash
 python scripts/build/reproduce_method_fixtures.py \
   --engine "$ENGINE_BINARY" --output "$OUTPUT_DIR/fixtures.json"
-python -m unittest discover -s project_tools -p 'test_method_*.py'
+python -m unittest discover -s scripts/build -p 'test_method_*.py'
 node --test scripts/build/test_method_replay.cjs
 ```
 

@@ -31,7 +31,9 @@ export PYTHON="$TASK_DATA/docs-env/bin/python"
 export SITE_INPUT_DIR="$TASK_DATA/reference-input"
 export ASTRO_OUT_DIR="$TASK_DATA/site-astro"
 export ASTRO_CACHE_DIR="$TASK_DATA/astro-cache"
-"$PYTHON" -m unittest discover -s project_tools -p 'test_method_*.py'
+node scripts/build/frontend_security.cjs patch apps/docs
+node --test scripts/build/test_frontend_security.cjs
+"$PYTHON" -m unittest discover -s scripts/build -p 'test_method_*.py'
 "$PYTHON" -m unittest scripts.build.test_prepare_reference scripts.build.test_site_routes scripts.build.test_reference_home scripts.build.test_site_assembly scripts.build.test_learning_assets scripts.build.test_export_opportunity_example -v
 node --test scripts/build/test_method_replay.cjs
 "$PYTHON" scripts/build/validate_learning_assets.py --manifest docs/assets/learning/manifest.json
