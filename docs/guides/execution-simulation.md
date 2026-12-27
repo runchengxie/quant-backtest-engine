@@ -49,7 +49,7 @@ Other public helpers include `SELL_UNTIL_NEXT_REBALANCE`, `build_execution_sim_c
 | `unfilled_buy_action` | `keep_cash` | Keep unfilled buy value in cash |
 | `unfilled_sell_action` | `keep_position` | Keep the unfilled position |
 
-For example, TuShare's `amount` is conventionally in thousands of CNY. Set `liquidity_notional_multiplier` to `1_000` when portfolio notional is in CNY. `build_execution_sim_config` reads a configuration mapping, and `required_execution_sim_columns` reports required price and liquidity columns for an enabled simulation.
+For example, a daily market data feed may report `amount` in thousands of CNY. Set `liquidity_notional_multiplier` to `1_000` when portfolio notional is in CNY. `build_execution_sim_config` reads a configuration mapping, and `required_execution_sim_columns` reports required price and liquidity columns for an enabled simulation.
 
 The optional market-rule fields `round_lot`, `enforce_t1`, `enforce_price_limits`, and `enforce_listing_status` all default to disabled. Callers must supply the relevant raw prices, limit prices, listing status, and buy or sell tradability flags. The simulator does not infer suspension reasons or broker rejection rules.
 
