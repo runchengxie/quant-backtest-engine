@@ -10,6 +10,12 @@ financial execution, recovery, bounded planning and independent scenarios. Strat
 selection, training and general optimization remain with the caller. The bilingual
 learning site is delivered by the same repository.
 
+## Acceptance scope on 2026-12-28
+
+The table below preserves the November delivery. Today `packages/engine/Cargo.toml` pins `nautilus-backtest` 0.66.0 for native fills and accounting. Engine translates commands and enforces T+1 eligibility. Check reservation release after partial sale and cancellation in `packages/engine/tests/sessions.rs` and fills before cancel arrival in the adjacent `depth.rs`. Separate Python coverage includes `packages/core/tests/daily/test_sell_attempt_diagnostics.py` and `packages/core/tests/test_session_branching.py`.
+
+At the next rule change, independently reconcile cash, fees, holdings and next-day eligibility event by event. Require caller acceptance before removing a duplicate rule. Keep aliases for at least two minor releases and until all supported callers migrate. Historical wheel receipts do not cover later features.
+
 ## Source combination
 
 The following are distinct identities, not interchangeable package-version claims:
@@ -62,14 +68,14 @@ Use the locked numerical baseline from the installation guide.
 | Python order book | `[microstructure]` | `verify_installed_microstructure.py --native absent`: real match behavior and explicit missing-native failure |
 | Union | `[all]` | Full installed `packages/core/tests`; Rust/native execution checks additionally need their real executable/extension |
 
-All `verify_installed_*.py` scripts above are under `scripts/` in `SOURCE`.
+All `verify_installed_*.py` scripts above are under `tests/acceptance/` in `SOURCE`.
 They import the installed wheels, not an editable source tree. For example:
 
 ```sh
 cd "$TASK_DATA"
 "$ENV/bin/python" -I -B "$SOURCE/packages/core/examples/product/minute_session.py"
 "$ENV/bin/python" -I -B "$SOURCE/tests/acceptance/verify_installed_daily.py"
-"$ENV/bin/python" -I -B -m pytest "$SOURCE/core/tests/daily" -q -p no:cacheprovider
+"$ENV/bin/python" -I -B -m pytest "$SOURCE/packages/core/tests/daily" -q -p no:cacheprovider
 ```
 
 Use separate minute and daily environments for those commands. The existing
@@ -90,7 +96,7 @@ The existing Documentation workflow remains the sole publisher. It builds one As
 After a successful main deployment, verify the expected full merged commit:
 
 ```sh
-python -B "$SOURCE/scripts/verify/verify_deployed_site.py" \
+python -B "$SOURCE/tests/acceptance/verify/verify_deployed_site.py" \
   --url https://runchengxie.github.io/quant-backtest-engine/ \
   --revision "$MERGED_REVISION" --output "$TASK_DATA/deployed.json"
 ```

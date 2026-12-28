@@ -8,6 +8,12 @@
 先独立使用 Engine。合并后的 Python core 负责分钟与日频财务执行、恢复、有界规划及独立情景；
 选股、训练和通用优化由调用方负责。双语教程与回放实验室也由本仓库交付。
 
+## 当前验收范围（2026-12-28）
+
+下表保留 11 月交付时的源码组合。当前 `packages/engine/Cargo.toml` 固定 `nautilus-backtest` 0.66.0。原生成交和账户由上游处理，本仓维护命令转换与 T+1 可卖约束。核对 `packages/engine/tests/sessions.rs` 中部分卖出撤单后的可卖量释放，以及同目录 `depth.rs` 中撤单到达前的成交。Python 日频卖出诊断和会话分支另见 `packages/core/tests/daily/test_sell_attempt_diagnostics.py` 与 `packages/core/tests/test_session_branching.py`。
+
+下次改规则时，独立逐笔核对现金、费用、持仓和次日可卖量。调用方验收后再移除重复规则。兼容别名至少保留两个次版本周期，且须等所有受支持调用方完成迁移。下方历史安装回执不覆盖后续功能。
+
 ## 源码组合
 
 下面分别记录源码身份，不能用同一个包版本号代替：
@@ -55,14 +61,14 @@ Core 支持 Python 3.12/3.13，独立 SDK 还支持 3.11；本次采用源码构
 | Python 订单簿 | `[microstructure]` | `verify_installed_microstructure.py --native absent`：实际撮合行为，以及缺失原生扩展时明确失败 |
 | 全部可选依赖 | `[all]` | 运行安装后的完整 `packages/core/tests`；Rust 和原生扩展检查还需要真实可执行文件及扩展 |
 
-上述 `verify_installed_*.py` 均位于 `SOURCE/scripts/`。
+上述 `verify_installed_*.py` 均位于 `SOURCE/tests/acceptance/`。
 它们导入已安装的 wheel，不依赖可编辑源码安装。例如：
 
 ```sh
 cd "$TASK_DATA"
 "$ENV/bin/python" -I -B "$SOURCE/packages/core/examples/product/minute_session.py"
 "$ENV/bin/python" -I -B "$SOURCE/tests/acceptance/verify_installed_daily.py"
-"$ENV/bin/python" -I -B -m pytest "$SOURCE/core/tests/daily" -q -p no:cacheprovider
+"$ENV/bin/python" -I -B -m pytest "$SOURCE/packages/core/tests/daily" -q -p no:cacheprovider
 ```
 
 分钟与日频命令应分别使用对应环境。既有 [Rust 目标权重教程](../tutorial.zh-CN.md)
@@ -80,7 +86,7 @@ cd "$TASK_DATA"
 main 部署成功后，用预期的完整合并提交核验：
 
 ```sh
-python -B "$SOURCE/scripts/verify/verify_deployed_site.py" \
+python -B "$SOURCE/tests/acceptance/verify/verify_deployed_site.py" \
   --url https://runchengxie.github.io/quant-backtest-engine/ \
   --revision "$MERGED_REVISION" --output "$TASK_DATA/deployed.json"
 ```
