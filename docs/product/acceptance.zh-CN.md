@@ -103,8 +103,10 @@ python -B "$SOURCE/tests/acceptance/verify/verify_deployed_site.py" \
 当前目标分支检查及合并后 main CI 均通过。旧 v8 与 Rust 接入分别验证，
 这些测试范围有重叠，不能相加当作独立测试总数。
 
-使用 [Runtime 固定提供方指南](https://runchengxie.github.io/quant-backtest-runtime/engine-financial-sessions.zh-CN/)
-中确切的 Engine `ad0895f` 源码环境或白名单 wheel。
+复现 PR 60 时保留 Engine `ad0895f` 的原始源码环境或许可的 wheel。
+[Runtime PR 61](https://github.com/runchengxie/quant-backtest-runtime/pull/61) 为独立队列改用 `292a67ae`。
+[现行指南](https://runchengxie.github.io/quant-backtest-runtime/engine-financial-sessions.zh-CN/)对应新版本。
+先核对所用 Runtime 发布版的 `internal/protocol/engine_financial.go` 和 `uv.lock`，不得给旧检查点换绑。
 较新的 Engine 教程版本虽然具有相同的财务源码字节，但包版本号或不同 VCS 提交不能自动通过 Runtime 准入。
 v9 使用独立任务库，不能让旧 worker 领取。生产服务启用与历史版本退役仍是独立操作。
 
