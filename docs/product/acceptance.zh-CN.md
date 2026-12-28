@@ -86,7 +86,7 @@ cd "$TASK_DATA"
 main 部署成功后，用预期的完整合并提交核验：
 
 ```sh
-python -B "$SOURCE/tests/acceptance/verify/verify_deployed_site.py" \
+python -B "$SOURCE/scripts/verify/verify_deployed_site.py" \
   --url https://runchengxie.github.io/quant-backtest-engine/ \
   --revision "$MERGED_REVISION" --output "$TASK_DATA/deployed.json"
 ```
