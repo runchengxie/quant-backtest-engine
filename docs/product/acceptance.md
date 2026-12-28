@@ -96,7 +96,7 @@ The existing Documentation workflow remains the sole publisher. It builds one As
 After a successful main deployment, verify the expected full merged commit:
 
 ```sh
-python -B "$SOURCE/tests/acceptance/verify/verify_deployed_site.py" \
+python -B "$SOURCE/scripts/verify/verify_deployed_site.py" \
   --url https://runchengxie.github.io/quant-backtest-engine/ \
   --revision "$MERGED_REVISION" --output "$TASK_DATA/deployed.json"
 ```
@@ -116,8 +116,11 @@ crash boundaries; its current-target CI and merged main CI passed. Retained v8 a
 Rust integration were checked separately. These suites overlap and are not one
 unique-test total.
 
-Use the [fixed Runtime provider guide](https://runchengxie.github.io/quant-backtest-runtime/engine-financial-sessions/)
-and its exact Engine `ad0895f` source profile or allowlisted wheels. The newer
+Reproduce PR 60 with the original Engine `ad0895f` source profile or allowlisted wheels.
+[Runtime PR 61](https://github.com/runchengxie/quant-backtest-runtime/pull/61) pinned `292a67ae` for a separate queue release.
+The [current guide](https://runchengxie.github.io/quant-backtest-runtime/engine-financial-sessions/) describes that later pin.
+Match `internal/protocol/engine_financial.go` and `uv.lock` to the selected Runtime release. Never rebind an older checkpoint.
+The newer
 Engine tutorial revision has identical financial source bytes, but a version number
 or different VCS pin is not automatically admitted by Runtime. Keep v9 in an
 isolated store; an old worker must not claim its jobs. Production service activation
