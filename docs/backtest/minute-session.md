@@ -41,6 +41,12 @@ data alone does not establish that the caller intended those inputs.
 Policies need inspectable source files. Recoverable models accept only the exact
 `LinearImpact` type, and financial tapes require exact supported event types.
 
+When binding inputs, the session encodes the index and each column of the
+target and bar frames in batches of up to 8,192 rows. This limits temporary
+copies during hashing. The session still holds its input frames and account
+history in memory. The digest covers every row in order and the source files.
+Keep the original build to resume saved runs after a code change.
+
 ## Financial clocks and ordering
 
 Corporate actions retain the existing timezone-naive calendar-date contract:

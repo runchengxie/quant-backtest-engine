@@ -123,14 +123,77 @@ def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
+_BINDING_ROWS = 8192
+
+
+class _FrameValues:
+    """Defer boxing one input column or index until the digest needs it."""
+
+    def __init__(self, frame, column=None):
+        self.frame = frame
+        self.column = column
+
+    def encoded(self):
+        yield b"["
+        for start in range(0, len(self.frame), _BINDING_ROWS):
+            stop = start + _BINDING_ROWS
+            if self.column is None:
+                values = self.frame.index[start:stop].tolist()
+            else:
+                # Use the same pandas boxing as to_dict("list"), including
+                # nullable extension types and the timezone on each Timestamp.
+                block = self.frame.iloc[start:stop, self.column : self.column + 1]
+                values = next(iter(block.to_dict("list").values()))
+            if start:
+                yield b", "
+            yield _json_bytes(_wire(values))[1:-1]
+        yield b"]"
+
+
+def _json_bytes(value):
+    return json.dumps(value, sort_keys=True, allow_nan=False).encode()
+
+
+def _binding_bytes(value):
+    """Keep the original sorted JSON separators across bounded frame chunks."""
+    if isinstance(value, _FrameValues):
+        yield from value.encoded()
+    elif isinstance(value, dict):
+        yield b"{"
+        for i, key in enumerate(sorted(value)):
+            if i:
+                yield b", "
+            yield _json_bytes(key)
+            yield b": "
+            yield from _binding_bytes(value[key])
+        yield b"}"
+    elif isinstance(value, list):
+        yield b"["
+        for i, item in enumerate(value):
+            if i:
+                yield b", "
+            yield from _binding_bytes(item)
+        yield b"]"
+    else:
+        yield _json_bytes(value)
+
+
+def _binding_digest(value):
+    digest = hashlib.sha256()
+    for chunk in _binding_bytes(value):
+        digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _frame_binding(frame):
-    # Python JSON floats round-trip exactly; pandas.to_json defaults to 10 digits.
+    # The wire format keeps insertion order in its list of key/value pairs.
+    columns = frame.columns.tolist()
     return _wire(
         {
-            "columns": frame.columns.tolist(),
-            "index": frame.index.tolist(),
+            "columns": columns,
+            "index": _FrameValues(frame),
             "dtypes": [str(dtype) for dtype in frame.dtypes],
-            "data": frame.to_dict("list"),
+            "data": {key: _FrameValues(frame, i) for i, key in enumerate(columns)},
         }
     )
 
@@ -156,7 +219,7 @@ def _binding(targets, bars, config, policy, locks, tapes):
             )
         ],
     ]
-    return _digest(
+    return _binding_digest(
         {
             "targets": _frame_binding(targets),
             "bars": _frame_binding(bars),
