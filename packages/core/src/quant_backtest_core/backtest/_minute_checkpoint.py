@@ -137,21 +137,47 @@ class _FrameValues:
         yield b"["
         for start in range(0, len(self.frame), _BINDING_ROWS):
             stop = start + _BINDING_ROWS
-            if self.column is None:
-                values = self.frame.index[start:stop].tolist()
-            else:
-                # Use the same pandas boxing as to_dict("list"), including
-                # nullable extension types and the timezone on each Timestamp.
-                block = self.frame.iloc[start:stop, self.column : self.column + 1]
-                values = next(iter(block.to_dict("list").values()))
             if start:
                 yield b", "
-            yield _json_bytes(_wire(values))[1:-1]
+            if self.column is None:
+                yield _value_bytes(self.frame.index[start:stop].tolist())
+            else:
+                block = self.frame.iloc[start:stop, self.column : self.column + 1]
+                yield _column_bytes(block)
         yield b"]"
 
 
 def _json_bytes(value):
     return json.dumps(value, sort_keys=True, allow_nan=False).encode()
+
+
+def _value_bytes(values):
+    # Only JSON primitives have the same shape before and after _wire.
+    # In particular tuples and dicts have explicit tags, even in object columns.
+    if all(type(v) in (int, float, str, bool, type(None)) for v in values):
+        try:
+            return _json_bytes(values)[1:-1]
+        except ValueError:
+            pass  # Non-finite values need the existing lossless encoding.
+    return _json_bytes(_wire(values))[1:-1]
+
+
+def _column_bytes(block):
+    # One typed datetime column has one timezone and resolution. Box adjacent
+    # equal instants once, then emit their original bytes for *every* row.
+    array = block.iloc[:, 0].array
+    if isinstance(array, pd.arrays.DatetimeArray):
+        stamps = array.asi8
+        changes = (stamps[1:] != stamps[:-1]).nonzero()[0] + 1
+        if len(changes) * 4 < len(stamps):
+            starts = [0, *changes.tolist()]
+            ends = [*starts[1:], len(stamps)]
+            distinct = next(iter(block.iloc[starts].to_dict("list").values()))
+            return b"".join(
+                (_json_bytes(_wire(value)) + b", ") * (end - start)
+                for value, start, end in zip(distinct, starts, ends, strict=True)
+            )[:-2]
+    return _value_bytes(next(iter(block.to_dict("list").values())))
 
 
 def _binding_bytes(value):

@@ -90,3 +90,35 @@ def test_whole_session_matches_eager_binding_with_same_source(monkeypatch, locke
     monkeypatch.setattr(checkpoint, "_frame_binding", legacy)
     monkeypatch.setattr(checkpoint, "_binding_digest", checkpoint._digest)
     assert actual == make(600, locked, valuation).binding
+
+
+@pytest.mark.parametrize("zone", [None, "America/New_York", "Asia/Shanghai"])
+def test_repeated_datetimes_keep_each_wire_value_across_chunks(zone, monkeypatch):
+    times = pd.date_range("2025-11-02 00:45", periods=5, freq="30min", tz=zone)
+    times = times.as_unit("ns") + pd.Timedelta(nanoseconds=1)
+    times = times.insert(3, pd.NaT).repeat([12, 5, 11, 16, 7, 3])
+    frame = pd.DataFrame({"time": times, "x": range(len(times))})
+    expected = checkpoint._digest(legacy(frame))
+    monkeypatch.setattr(checkpoint, "_BINDING_ROWS", 12)
+    calls = []
+    original = checkpoint._wire
+
+    def counted(value):
+        if isinstance(value, pd.Timestamp):
+            calls.append(value)
+        return original(value)
+
+    monkeypatch.setattr(checkpoint, "_wire", counted)
+    assert checkpoint._binding_digest(checkpoint._frame_binding(frame)) == expected
+    assert len(calls) < len(frame) // 2
+
+
+def test_mixed_objects_cannot_take_the_plain_number_path():
+    # JSON accepts tuples as lists, but the financial wire format distinguishes them.
+    times = [pd.Timestamp("2026-03-19T09:30:00+00:00")]
+    times.append(times[0].tz_convert("America/New_York"))
+    values = [(1, 2), [1, 2], {"x": 1}, None, *times, float("inf"), True]
+    frame = pd.DataFrame({"object": pd.Series(values, dtype=object)})
+    assert checkpoint._binding_digest(checkpoint._frame_binding(frame)) == checkpoint._digest(
+        legacy(frame)
+    )
